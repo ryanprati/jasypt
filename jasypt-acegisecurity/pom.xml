@@ -216,6 +216,24 @@
       <version>1.0.0</version>
       <scope>provided</scope>
       <optional>true</optional>
+      <exclusions>
+        <!-- Pulled in via spring-dao 2.0-m2; this jar was never published
+             to Maven Central (Sun licensing). Replaced below. -->
+        <exclusion>
+          <groupId>javax.transaction</groupId>
+          <artifactId>jta</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <!-- API-identical Apache Geronimo JTA 1.0.1B spec jar, in place of
+         javax.transaction:jta:1.0.1B. Compile/test classpath only. -->
+    <dependency>
+      <groupId>org.apache.geronimo.specs</groupId>
+      <artifactId>geronimo-jta_1.0.1B_spec</artifactId>
+      <version>1.0.1</version>
+      <scope>provided</scope>
+      <optional>true</optional>
     </dependency>
 
     <dependency>
