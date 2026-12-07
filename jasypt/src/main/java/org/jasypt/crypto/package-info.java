@@ -42,6 +42,13 @@
  *       JVM-wide default provider (programmatic, system property
  *       <tt>jasypt.crypto.provider</tt>, <tt>ServiceLoader</tt>,
  *       built-in).</li>
+ *   <li>{@link org.jasypt.crypto.CryptoPolicy} and
+ *       {@link org.jasypt.crypto.AlgorithmProfile}: named algorithm profiles
+ *       (<tt>pbe.default</tt>, <tt>digest.default</tt>,
+ *       <tt>random.salt</tt>...) whose built-in values are the defaults
+ *       jasypt has always used, configurable through system properties,
+ *       environment variables or a <tt>jasypt-crypto.properties</tt>
+ *       file.</li>
  * </ul>
  * <p>
  * This package is meant to be the only place in jasypt where JCA factory
