@@ -187,8 +187,8 @@ def spring_xml(path, module, body):
 
 
 def provider_bean(bean_id, marker):
-    return ('<bean id="%s" class="ftrun4.FtRecordingProvider"><property name="marker" value="%s"/></bean>'
-            % (bean_id, marker))
+    return ('<bean id="%s" class="%s"><property name="marker" value="%s"/></bean>'
+            % (bean_id, RECORDING, marker))
 
 
 def parse_ops(stdout):

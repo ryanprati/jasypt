@@ -10,7 +10,7 @@ import base64
 
 import pytest
 
-from m4cli import (AES, DES, DIGEST, PBE_DEFAULT, RANDOM_IV, ROTATION, decrypt, digest_cli,
+from m4cli import (AES, DES, PBE_DEFAULT, RANDOM_IV, RECORDING, ROTATION, decrypt, digest_cli,
                    encrypt, golden_des, ok, read_log)
 
 PW = "ftrun4-rot-pw"
@@ -50,7 +50,7 @@ class TestRotationEndToEnd:
         """After the rotation, encrypt uses only the primary (AES-256, random IV):
         output = salt(16)||iv(16)||cipher, decryptable with an explicit AES-256 +
         RandomIvGenerator CLI configuration, and NOT with the old default."""
-        props = dict(ROT_NONE, **{"jasypt.crypto.provider": "ftrun4.FtRecordingProvider",
+        props = dict(ROT_NONE, **{"jasypt.crypto.provider": RECORDING,
                                   "ftrun4.log": log_path})
         e = encrypt("ftrun4-new", PW, sysprops=props, classpath=ft4["cp"])
         assert ok(e), e.stderr
@@ -68,7 +68,7 @@ class TestRotationEndToEnd:
     def test_primary_tried_first_then_legacy(self, ft4, log_path):
         e = encrypt("ftrun4-order", PW)
         assert ok(e), e.stderr
-        props = dict(ROT_NONE, **{"jasypt.crypto.provider": "ftrun4.FtRecordingProvider",
+        props = dict(ROT_NONE, **{"jasypt.crypto.provider": RECORDING,
                                   "ftrun4.log": log_path})
         d = decrypt(e.stdout.strip(), PW, sysprops=props, classpath=ft4["cp"])
         assert ok(d) and d.stdout.strip() == "ftrun4-order", d.stderr
