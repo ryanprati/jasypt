@@ -27,6 +27,7 @@ import java.util.List;
 import org.jasypt.crypto.AbstractRandomGeneratorCryptoProviderTest;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.FailingCryptoProvider;
 import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.encryption.pbe.StandardPBEStringEncryptor;
 import org.jasypt.exceptions.EncryptionInitializationException;
@@ -209,6 +210,37 @@ public class RandomSaltGeneratorCryptoProviderTest extends AbstractRandomGenerat
         final String encrypted = encryptor.encrypt("hello");
         assertEquals(Collections.singletonList("SHA1PRNG"), requestedAlgorithms(recording));
         assertEquals("hello", encryptor.decrypt(encrypted));
+    }
+
+
+    public void testConstructorWithProviderUsesOnlyGivenProvider() throws Exception {
+        final RecordingCryptoProvider forbiddenDefault =
+            new RecordingCryptoProvider(FailingCryptoProvider.failingEverything());
+        CryptoProviders.setDefault(forbiddenDefault);
+        final RecordingCryptoProvider given = new RecordingCryptoProvider();
+        assertEquals(16, new RandomSaltGenerator("SHA1PRNG", given).generateSalt(16).length);
+        assertEquals(1, given.getCalls().size());
+        assertEquals("getSecureRandom(SHA1PRNG, null)", given.getCalls().get(0).toString());
+        assertEquals(0, forbiddenDefault.getCalls().size());
+    }
+
+
+    public void testConstructorWithNullProviderUsesDefault() throws Exception {
+        final RecordingCryptoProvider defaultRecording = new RecordingCryptoProvider();
+        CryptoProviders.setDefault(defaultRecording);
+        assertEquals(16, new RandomSaltGenerator("SHA1PRNG", null).generateSalt(16).length);
+        assertEquals(1, defaultRecording.countCalls(RecordingCryptoProvider.GET_SECURE_RANDOM));
+    }
+
+
+    public void testConstructorWithUnavailableAlgorithmFails() throws Exception {
+        try {
+            new RandomSaltGenerator("SHA1PRNG", new FailingCryptoProvider(new String[] {
+                    RecordingCryptoProvider.GET_SECURE_RANDOM })).generateSalt(16);
+            fail("EncryptionInitializationException expected");
+        } catch (final EncryptionInitializationException e) {
+            assertTrue(e.getCause() instanceof NoSuchAlgorithmException);
+        }
     }
 
 }
