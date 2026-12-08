@@ -187,7 +187,7 @@ public final class CryptoProviders {
 
     private static CryptoProvider resolve() {
 
-        final String className = System.getProperty(SYSTEM_PROPERTY_PROVIDER);
+        final String className = readProviderProperty();
         if (className != null && className.trim().length() > 0) {
             return instantiate(className.trim());
         }
@@ -202,11 +202,25 @@ public final class CryptoProviders {
     }
 
 
+    private static String readProviderProperty() {
+        try {
+            return System.getProperty(SYSTEM_PROPERTY_PROVIDER);
+        } catch (SecurityException e) {
+            // Access denied: behave as if the property were not set
+            return null;
+        }
+    }
+
+
     private static ClassLoader getContextOrOwnClassLoader() {
-        final ClassLoader contextClassLoader =
-            Thread.currentThread().getContextClassLoader();
-        if (contextClassLoader != null) {
-            return contextClassLoader;
+        try {
+            final ClassLoader contextClassLoader =
+                Thread.currentThread().getContextClassLoader();
+            if (contextClassLoader != null) {
+                return contextClassLoader;
+            }
+        } catch (SecurityException e) {
+            // Access denied: use our own class loader
         }
         return CryptoProviders.class.getClassLoader();
     }
@@ -220,6 +234,9 @@ public final class CryptoProviders {
             if (iterator.hasNext()) {
                 return iterator.next();
             }
+            return null;
+        } catch (SecurityException e) {
+            // Access denied: behave as if no provider were declared
             return null;
         } catch (ServiceConfigurationError e) {
             throw new EncryptionInitializationException(

@@ -255,7 +255,12 @@ public final class CryptoPolicy {
         }
 
         public String get(final String name) {
-            return System.getProperty(name);
+            try {
+                return System.getProperty(name);
+            } catch (SecurityException e) {
+                // Access denied: skip this source (next precedence level applies)
+                return null;
+            }
         }
 
         public String toString() {
@@ -282,7 +287,12 @@ public final class CryptoPolicy {
         }
 
         public String get(final String name) {
-            return System.getenv(name);
+            try {
+                return System.getenv(name);
+            } catch (SecurityException e) {
+                // Access denied: skip this source (next precedence level applies)
+                return null;
+            }
         }
 
         public String toString() {
@@ -408,6 +418,9 @@ public final class CryptoPolicy {
                 }
                 return new PropertiesSource(
                         loadProperties(in), "classpath resource " + CONFIG_RESOURCE_NAME);
+            } catch (SecurityException e) {
+                // Access denied: behave as if there were no classpath resource
+                return null;
             } catch (Exception e) {
                 throw new EncryptionInitializationException(
                         "Cannot read jasypt crypto configuration from classpath resource " +
