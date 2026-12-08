@@ -9,7 +9,8 @@ the modernization spec (+++1+++).
   spec's baseline table.
 - **Routes through** names the `CryptoPolicy` profile and `CryptoProvider`
   method that serves the call site after the refactor. `pending` means the
-  call site has not been routed yet. Milestone 1 routes rows 8, 9 and 19.
+  call site has not been routed yet. Milestone 1 routes rows 8, 9 and 19. Milestone 2 routes rows 1-4 and 11-13
+  (line numbers in their "Routes through" cells refer to the refactored sources).
   Milestones 2 and 3 fill in the remaining rows, and Milestone 4 finalizes
   the column.
 - Weak defaults are documented here but intentionally **not changed**. Changing
@@ -32,19 +33,19 @@ Abbreviations: `core/...` = `jasypt/src/main/java/org/jasypt/...`;
 
 | # | File:line | Operation | Algorithm / mode | Library / provider | Sizes / iterations | Weak? | Routes through |
 |---|---|---|---|---|---|---|---|
-| 1 | `SPBE:140-158` (constants), `:699` (default `RandomSaltGenerator`), `:706` (default `NoIvGenerator`) | PBE defaults | `PBEWithMD5AndDES` | - | 1000 it, 8 B salt, 16 B IV size, `NoIvGenerator` by default | **MD5 + DES (56-bit), no IV** | pending |
-| 2 | `SPBE:723-767` | Key derivation (`PBEKeySpec` l.723, `SecretKeyFactory.getInstance` l.733/747/761) and `Cipher.getInstance` x2 in 3 branches: `Provider` object (l.740-742), provider name (l.754-756), default (l.765-766) | configurable | JCA (SunJCE by default) | - | depends on config | pending |
-| 3 | `SPBE:802`, `:960`, `:1147`, `:1175-1188` [^3] | `PBEParameterSpec` with fixed salt (l.802) or per-message salt via `buildPBEParameterSpec` (l.960 encrypt, l.1147 decrypt); `IvParameterSpec` passed through the reflective Java 8 constructor (l.1181-1183), fallback without IV (l.1188) | - | JCA | iterations from config | - | pending |
-| 4 | `SPBE:806-808`, `:945`, `:963-965`, `:1139-1153` | `Cipher.init`/`doFinal` for encrypt and decrypt; output = salt + [iv] + ciphertext | - | JCA | - | - | pending |
+| 1 | `SPBE:140-158` (constants), `:699` (default `RandomSaltGenerator`), `:706` (default `NoIvGenerator`) | PBE defaults | `PBEWithMD5AndDES` | - | 1000 it, 8 B salt, 16 B IV size, `NoIvGenerator` by default | **MD5 + DES (56-bit), no IV** | `pbe.default` profile (or the profile named by `setProfile`), resolved at the start of `initialize()` (`SPBE:834`): `algorithm`, `iterations` (only if neither a setter nor a `PBEConfig` value is present), initial `saltSizeBytes`/`ivSizeBytes` (block size still wins), `ivGenerator` (`none` -> `NoIvGenerator`, `random` -> `RandomIvGenerator`, l.940-948) and `legacy`. Default `RandomSaltGenerator` (l.931) via `random.salt` -> `CryptoProvider.getSecureRandom` |
+| 2 | `SPBE:723-767` | Key derivation (`PBEKeySpec` l.723, `SecretKeyFactory.getInstance` l.733/747/761) and `Cipher.getInstance` x2 in 3 branches: `Provider` object (l.740-742), provider name (l.754-756), default (l.765-766) | configurable | JCA (SunJCE by default) | - | depends on config | `CryptoProvider.getSecretKeyFactory(alg, ProviderRef.from(provider, providerName))` (`SPBE:983`) and `CryptoProvider.getCipher(...)` x2 (l.988, l.990), on the provider from `setCryptoProvider` > `CryptoProviderAwarePBEConfig.getCryptoProvider()` > `CryptoProviders.getDefault()`; exception translation unchanged |
+| 3 | `SPBE:802`, `:960`, `:1147`, `:1175-1188` [^3] | `PBEParameterSpec` with fixed salt (l.802) or per-message salt via `buildPBEParameterSpec` (l.960 encrypt, l.1147 decrypt); `IvParameterSpec` passed through the reflective Java 8 constructor (l.1181-1183), fallback without IV (l.1188) | - | JCA | iterations from config | - | `CryptoProvider.createPBEParameterSpec(salt, iterations, null)` for the fixed salt (`SPBE:1024`) and `createPBEParameterSpec(salt, iterations, iv)` per message (l.1239 encrypt, l.1483 decrypt); the reflective IV path now lives in `JcaCryptoProvider` |
+| 4 | `SPBE:806-808`, `:945`, `:963-965`, `:1139-1153` | `Cipher.init`/`doFinal` for encrypt and decrypt; output = salt + [iv] + ciphertext | - | JCA | - | - | unchanged JCA `Cipher.init`/`doFinal` on the ciphers obtained in row 2 (`SPBE:1030-1032`, `:1243-1245`, `:1464`, `:1487-1490`); byte layout unchanged. `decrypt()` tries the `legacy` entries of the profile only after the primary attempt fails (`SPBE:1339`, see "Legacy decryption fallback") |
 | 5 | `SBD:173-181` (constants), `:777` (default `RandomSaltGenerator`) | Digest defaults | `MD5` | - | 1000 it, 8 B salt | **MD5** | pending |
 | 6 | `SBD:802-814` [^6] | `MessageDigest.getInstance` in 3 branches (provider object l.804, provider name l.809, default l.813) | configurable | JCA | - | - | pending |
 | 7 | `SBD:942-978` | Iterated salted hashing (salt+msg or msg+salt, then rehash N-1 times) | - | JCA | - | - | pending |
 | 8 | `core/salt/RandomSaltGenerator.java:52,76` (`nextBytes` l.92) | RNG for salts | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG (deprecated choice)** | `random.salt` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
 | 9 | `core/iv/RandomIvGenerator.java:51,72` (`nextBytes` l.88) | RNG for IVs | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG** | `random.iv` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
 | 10 | `core/salt/ZeroSaltGenerator.java`, `core/salt/FixedStringSaltGenerator.java`, `core/salt/StringFixedSaltGenerator.java`, `core/salt/ByteArrayFixedSaltGenerator.java`, `core/salt/FixedByteArraySaltGenerator.java`; `core/iv/StringFixedIvGenerator.java`, `core/iv/ByteArrayFixedIvGenerator.java`, `core/iv/NoIvGenerator.java` | Zero or fixed salts/IVs (user-supplied) | - | - | - | **Weak if used** | n/a (pending review) |
-| 11 | `core/util/text/BasicTextEncryptor.java:69`, `core/util/binary/BasicBinaryEncryptor.java:70`, `core/util/numeric/BasicIntegerNumberEncryptor.java:71`, `core/util/numeric/BasicDecimalNumberEncryptor.java:71` | Hard-coded PBE algorithm | `PBEWithMD5AndDES` | - | 1000 it | **Weak** | pending |
-| 12 | `core/util/text/StrongTextEncryptor.java:75`, `core/util/binary/StrongBinaryEncryptor.java:70`, `core/util/numeric/StrongIntegerNumberEncryptor.java:72`, `core/util/numeric/StrongDecimalNumberEncryptor.java:72` | Hard-coded PBE algorithm | `PBEWithMD5AndTripleDES` | - | 1000 it | **MD5 + 3DES (deprecated)** | pending |
-| 13 | `core/util/text/AES256TextEncryptor.java:70-71`, `core/util/binary/AES256BinaryEncryptor.java:71-72`, `core/util/numeric/AES256IntegerNumberEncryptor.java:73-74`, `core/util/numeric/AES256DecimalNumberEncryptor.java:73-74` | Hard-coded PBE + random IV (`new RandomIvGenerator()`) | `PBEWithHMACSHA512AndAES_256` (PBKDF2-HMAC-SHA512, AES-256-CBC) | JCA (Java 8+) | 1000 it, 8 B salt, 16 B IV | Acceptable; low iteration count | pending |
+| 11 | `core/util/text/BasicTextEncryptor.java:69`, `core/util/binary/BasicBinaryEncryptor.java:70`, `core/util/numeric/BasicIntegerNumberEncryptor.java:71`, `core/util/numeric/BasicDecimalNumberEncryptor.java:71` | Hard-coded PBE algorithm | `PBEWithMD5AndDES` | - | 1000 it | **Weak** | `pbe.basic` profile via `StandardPBE*Encryptor.setProfile(CryptoPolicy.PROFILE_PBE_BASIC)` -> rows 1-4 (global `CryptoProviders.getDefault()`) |
+| 12 | `core/util/text/StrongTextEncryptor.java:75`, `core/util/binary/StrongBinaryEncryptor.java:70`, `core/util/numeric/StrongIntegerNumberEncryptor.java:72`, `core/util/numeric/StrongDecimalNumberEncryptor.java:72` | Hard-coded PBE algorithm | `PBEWithMD5AndTripleDES` | - | 1000 it | **MD5 + 3DES (deprecated)** | `pbe.strong` profile via `StandardPBE*Encryptor.setProfile(CryptoPolicy.PROFILE_PBE_STRONG)` -> rows 1-4 (global `CryptoProviders.getDefault()`) |
+| 13 | `core/util/text/AES256TextEncryptor.java:70-71`, `core/util/binary/AES256BinaryEncryptor.java:71-72`, `core/util/numeric/AES256IntegerNumberEncryptor.java:73-74`, `core/util/numeric/AES256DecimalNumberEncryptor.java:73-74` | Hard-coded PBE + random IV (`new RandomIvGenerator()`) | `PBEWithHMACSHA512AndAES_256` (PBKDF2-HMAC-SHA512, AES-256-CBC) | JCA (Java 8+) | 1000 it, 8 B salt, 16 B IV | Acceptable; low iteration count | `pbe.aes256` profile (`ivGenerator=random`, `ivSizeBytes=16`) via `StandardPBE*Encryptor.setProfile(CryptoPolicy.PROFILE_PBE_AES256)` -> rows 1-4 (global `CryptoProviders.getDefault()`) |
 | 14 | `core/util/digest/Digester.java:64,85-134` | Plain hash | `MD5` default | JCA | 1 it, 0 salt | **MD5, unsalted** | pending |
 | 15 | `core/util/password/BasicPasswordEncryptor.java:67` | Password hash | `MD5` (digester default) | JCA | 1000 it, 8 B salt | **MD5** | pending |
 | 16 | `core/util/password/StrongPasswordEncryptor.java:69-71` | Password hash | `SHA-256` | JCA | 100000 it, 16 B salt | OK (not a memory-hard KDF) | pending |
@@ -137,6 +138,31 @@ Searches covered `src/main` and `src/test` of every module, `*.java` files, and
   `StandardByteDigester`, `RandomSaltGenerator`, `RandomIvGenerator` and
   `AlgorithmRegistry` (rows 2-4, 6-9, 19).
 
+## Legacy decryption fallback (PBE)
+
+The `legacy` key of a `pbe.*` profile lets an algorithm be rotated without
+orphaning existing ciphertexts.
+
+- The list is empty by default. In that case `decrypt()` behaves as before and
+  raises the same opaque `EncryptionOperationNotPossibleException`.
+- `encrypt()` always uses the primary configuration.
+- `decrypt()` tries the primary configuration first. Only if it throws
+  `EncryptionOperationNotPossibleException` are the legacy entries tried, in
+  order. Each entry is a lazily initialized internal `StandardPBEByteEncryptor`
+  that shares the password, salt generator, IV generator, provider settings and
+  `CryptoProvider` of the primary. An entry without `:iterations` uses the
+  primary's iteration count.
+- If every entry fails, the primary's original exception is re-thrown.
+- Pooled encryptors fall back too, because every pool member is a
+  `StandardPBEByteEncryptor`.
+- Example rotation: `-Djasypt.crypto.pbe.default.algorithm=PBEWithMD5AndTripleDES
+  -Djasypt.crypto.pbe.default.legacy=PBEWithMD5AndDES`.
+- **Limitation:** the fallback triggers only on a decryption failure. PBE
+  ciphertexts carry no integrity check, so a legacy ciphertext that happens to
+  pass the primary cipher's padding check (about 1 in 256 for 8-byte block
+  ciphers such as DES/3DES) is returned as garbage without trying the legacy
+  entries. Re-encrypt data under the new algorithm as soon as practical.
+
 ## CryptoPolicy profiles and keys
 
 ### Key vocabulary
@@ -157,7 +183,8 @@ Each profile is described by a fixed set of camelCase keys:
 ### Precedence (highest first)
 
 1. Explicit setter or `PBEConfig`/`DigesterConfig` value on the encryptor or
-   digester. Consumer classes enforce this in later milestones, so code that sets
+   digester. Consumer classes enforce this (the PBE encryptors since Milestone 2,
+   the digesters in Milestone 3), so code that sets
    algorithms explicitly behaves exactly as before.
 2. System property `jasypt.crypto.<profile>.<key>`, for example
    `-Djasypt.crypto.pbe.default.saltSizeBytes=16`.
