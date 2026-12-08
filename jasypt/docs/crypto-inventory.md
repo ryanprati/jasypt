@@ -39,8 +39,8 @@ Abbreviations: `core/...` = `jasypt/src/main/java/org/jasypt/...`;
 | 5 | `SBD:173-181` (constants), `:777` (default `RandomSaltGenerator`) | Digest defaults | `MD5` | - | 1000 it, 8 B salt | **MD5** | pending |
 | 6 | `SBD:802-814` [^6] | `MessageDigest.getInstance` in 3 branches (provider object l.804, provider name l.809, default l.813) | configurable | JCA | - | - | pending |
 | 7 | `SBD:942-978` | Iterated salted hashing (salt+msg or msg+salt, then rehash N-1 times) | - | JCA | - | - | pending |
-| 8 | `core/salt/RandomSaltGenerator.java:52,76` (`nextBytes` l.92) | RNG for salts | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG (deprecated choice)** | `random.salt` profile (`secureRandomAlgorithm`) -> `CryptoProvider.getSecureRandom` |
-| 9 | `core/iv/RandomIvGenerator.java:51,72` (`nextBytes` l.88) | RNG for IVs | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG** | `random.iv` profile (`secureRandomAlgorithm`) -> `CryptoProvider.getSecureRandom` |
+| 8 | `core/salt/RandomSaltGenerator.java:52,76` (`nextBytes` l.92) | RNG for salts | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG (deprecated choice)** | `random.salt` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
+| 9 | `core/iv/RandomIvGenerator.java:51,72` (`nextBytes` l.88) | RNG for IVs | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG** | `random.iv` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
 | 10 | `core/salt/ZeroSaltGenerator.java`, `core/salt/FixedStringSaltGenerator.java`, `core/salt/StringFixedSaltGenerator.java`, `core/salt/ByteArrayFixedSaltGenerator.java`, `core/salt/FixedByteArraySaltGenerator.java`; `core/iv/StringFixedIvGenerator.java`, `core/iv/ByteArrayFixedIvGenerator.java`, `core/iv/NoIvGenerator.java` | Zero or fixed salts/IVs (user-supplied) | - | - | - | **Weak if used** | n/a (pending review) |
 | 11 | `core/util/text/BasicTextEncryptor.java:69`, `core/util/binary/BasicBinaryEncryptor.java:70`, `core/util/numeric/BasicIntegerNumberEncryptor.java:71`, `core/util/numeric/BasicDecimalNumberEncryptor.java:71` | Hard-coded PBE algorithm | `PBEWithMD5AndDES` | - | 1000 it | **Weak** | pending |
 | 12 | `core/util/text/StrongTextEncryptor.java:75`, `core/util/binary/StrongBinaryEncryptor.java:70`, `core/util/numeric/StrongIntegerNumberEncryptor.java:72`, `core/util/numeric/StrongDecimalNumberEncryptor.java:72` | Hard-coded PBE algorithm | `PBEWithMD5AndTripleDES` | - | 1000 it | **MD5 + 3DES (deprecated)** | pending |
@@ -50,7 +50,7 @@ Abbreviations: `core/...` = `jasypt/src/main/java/org/jasypt/...`;
 | 16 | `core/util/password/StrongPasswordEncryptor.java:69-71` | Password hash | `SHA-256` | JCA | 100000 it, 16 B salt | OK (not a memory-hard KDF) | pending |
 | 17 | `core/util/password/ConfigurablePasswordEncryptor.java:201-205` | Password hash (plain-digest toggle) | user-set, default MD5 | JCA | 1/0 (plain) or 1000/8 | **MD5 default** | pending |
 | 18 | `core/util/password/rfc2307/RFC2307MD5PasswordEncryptor.java:63-65`, `RFC2307SMD5PasswordEncryptor.java:66-68`, `RFC2307SHAPasswordEncryptor.java:63-65`, `RFC2307SSHAPasswordEncryptor.java:66-68` (prefixes `{MD5}`/`{SMD5}`/`{SHA}`/`{SSHA}` at l.66/69/66/69) | LDAP password hashes | MD5 / SHA-1 | JCA | 1 it, 0 or 8 B salt | **MD5/SHA-1, single iteration** (format-mandated) | pending |
-| 19 | `core/registry/AlgorithmRegistry.java:60-64`, `:80-92` [^19] | Algorithm enumeration (`Security.getAlgorithms("MessageDigest")` l.61, `Security.getAlgorithms("Cipher")` l.81, filtered to `PBE*`) | - | JCA | - | - | `CryptoProvider.getAlgorithms("MessageDigest" / "Cipher")` |
+| 19 | `core/registry/AlgorithmRegistry.java:60-64`, `:80-92` [^19] | Algorithm enumeration (`Security.getAlgorithms("MessageDigest")` l.61, `Security.getAlgorithms("Cipher")` l.81, filtered to `PBE*`) | - | JCA | - | - | `CryptoProviders.getDefault().getAlgorithms("MessageDigest" / "Cipher")` (no policy profile; sorting and `PBE*` filtering unchanged) |
 | 20 | `jasypt-springsecurity3/src/main/java/org/jasypt/springsecurity3/authentication/rememberme/TokenBasedRememberMeServices.java:148`, `jasypt-springsecurity3/src/main/java/org/jasypt/spring/security3/TokenBasedRememberMeServices.java:151` [^20], `jasypt-springsecurity4/src/main/java/org/jasypt/springsecurity4/authentication/rememberme/TokenBasedRememberMeServices.java:153` | Remember-me token signature (digest of expiry:user:password) | from injected `StringDigester` | core | - | Hash-based, not an HMAC | pending |
 | 21 | `PBEPasswordEncoder.java` / `PasswordEncoder.java` fallbacks [^21]: `jasypt-springsecurity2/src/main/java/org/jasypt/springsecurity2/providers/encoding/` `:234` / `:217`; `jasypt-springsecurity2/src/main/java/org/jasypt/spring/security2/` `:236` / `:219`; `jasypt-springsecurity3/src/main/java/org/jasypt/springsecurity3/authentication/encoding/` `:233` / `:216`; `jasypt-springsecurity3/src/main/java/org/jasypt/spring/security3/` `:236` / `:219`; `jasypt-springsecurity4/src/main/java/org/jasypt/springsecurity4/crypto/password/` `:220` / `:203`; `jasypt-acegisecurity/src/main/java/org/jasypt/acegisecurity/` `:235` / `:218`; `jasypt-acegisecurity/src/main/java/org/jasypt/spring/security/` `:237` / `:220` | Default fallbacks `new BasicTextEncryptor()` / `new BasicPasswordEncryptor()` | PBEWithMD5AndDES / MD5 | core | - | **Weak defaults (reversible password storage)** | pending |
 | 22 | `Index.java`: `jasypt-spring3-testapp/src/main/java/org/jasypt/spring3testapp/web/controller/Index.java:108-111,132`, `jasypt-spring31-testapp/src/main/java/org/jasypt/spring3testapp/web/controller/Index.java:107-110,131`, `jasypt-spring4-testapp/src/main/java/org/jasypt/spring4testapp/web/controller/Index.java:107-110,134`; `spring-servlet.xml`: `jasypt-spring{3,31,4}-testapp/src/main/webapp/WEB-INF/spring-servlet.xml:21-41` [^22] | Demo config | PBEWithMD5AndTripleDES (20/30 it), PBEWithMD5AndDES, PBEWithHMACSHA512AndAES_256, SHA-1, MD5 | core | - | **Hard-coded passwords `jasypt`, `something!`, `jasyptIsGreat` (and `leiro`)** | n/a (pending review) |
@@ -226,8 +226,15 @@ Random profiles:
 | `random.salt` | `SHA1PRNG` | Row 8: `RandomSaltGenerator.DEFAULT_SECURE_RANDOM_ALGORITHM` |
 | `random.iv` | `SHA1PRNG` | Row 9: `RandomIvGenerator.DEFAULT_SECURE_RANDOM_ALGORITHM` |
 
-An explicit constructor argument (`new RandomSaltGenerator("NativePRNG")`) still
-takes precedence over the profile. The public `DEFAULT_*` constants stay for binary
+The no-arg constructors of `RandomSaltGenerator` and `RandomIvGenerator` read
+`secureRandomAlgorithm` from these profiles. An explicit constructor argument
+(`new RandomSaltGenerator("NativePRNG")`) still takes precedence over the profile.
+The algorithm is resolved once, at construction, and the `SecureRandom` is obtained
+eagerly; an unavailable algorithm throws `EncryptionInitializationException`
+(cause `NoSuchAlgorithmException`), as before, with no fallback to `new SecureRandom()`.
+The `secureRandomAlgorithm` key of the PBE, digest and password profiles is not
+consumed yet: the Standard classes create their default generators with the no-arg
+constructors, which read `random.salt` / `random.iv`. The public `DEFAULT_*` constants stay for binary
 compatibility and are documented as "built-in default of profile X".
 
 ### Provider resolution
@@ -243,5 +250,8 @@ thread-safe), in this order:
 
 A per-instance `setCryptoProvider(...)` on a consumer (for example
 `RandomSaltGenerator`, `RandomIvGenerator`) overrides the default for that instance.
+On the random generators it re-obtains the `SecureRandom` from the given provider
+with the algorithm resolved at construction; `null` reverts to
+`CryptoProviders.getDefault()`.
 The existing `setProvider(java.security.Provider)` / `setProviderName(String)` options
 are passed to the SPI unchanged as a `ProviderRef`.

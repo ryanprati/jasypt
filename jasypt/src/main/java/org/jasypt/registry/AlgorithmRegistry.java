@@ -19,7 +19,6 @@
  */
 package org.jasypt.registry;
 
-import java.security.Security;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -27,11 +26,21 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+
 
 /**
  * <p>
  * Utility class for retrieving the names of all the digest or encryption
  * algorithms available to Jasypt.
+ * </p>
+ * <p>
+ * Since 1.9.4, algorithm names are enumerated through the default
+ * {@link CryptoProvider} ({@link CryptoProviders#getDefault()}), calling
+ * {@link CryptoProvider#getAlgorithms(String)} with service types
+ * <tt>MessageDigest</tt> and <tt>Cipher</tt>. With the built-in JCA provider
+ * this is equivalent to <tt>java.security.Security.getAlgorithms(...)</tt>.
  * </p>
  * <p>
  * This class is <i>thread-safe</i>.
@@ -58,7 +67,7 @@ public final class AlgorithmRegistry {
      *         digest algorithms.
      */
     public static Set getAllDigestAlgorithms() {
-        final List algos = new ArrayList(Security.getAlgorithms("MessageDigest"));
+        final List algos = new ArrayList(CryptoProviders.getDefault().getAlgorithms("MessageDigest"));
         Collections.sort(algos);
         return Collections.unmodifiableSet(new LinkedHashSet(algos));
     }
@@ -78,7 +87,7 @@ public final class AlgorithmRegistry {
      *         PBE algorithms.
      */
     public static Set getAllPBEAlgorithms() {
-        final List algos = new ArrayList(Security.getAlgorithms("Cipher"));
+        final List algos = new ArrayList(CryptoProviders.getDefault().getAlgorithms("Cipher"));
         Collections.sort(algos);
         final LinkedHashSet pbeAlgos = new LinkedHashSet();
         final Iterator algosIter = algos.iterator();
