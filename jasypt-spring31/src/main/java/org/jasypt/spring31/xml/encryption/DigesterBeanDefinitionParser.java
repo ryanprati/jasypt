@@ -45,6 +45,8 @@ final class DigesterBeanDefinitionParser extends AbstractEncryptionBeanDefinitio
     private static final String PARAM_INVERT_POSITION_OF_PLAIN_SALT_IN_ENCRYPTION_RESULTS = "invert-position-of-plain-salt-in-encryption-results"; 
     private static final String PARAM_USE_LENIENT_SALT_SIZE_CHECK = "use-lenient-salt-size-check"; 
     private static final String PARAM_POOL_SIZE = "pool-size"; 
+    private static final String PARAM_PROFILE = "profile";
+    private static final String PARAM_CRYPTO_PROVIDER = "crypto-provider";
     
     private static final String PARAM_STRING_OUTPUT_TYPE = "string-output-type"; 
     private static final String PARAM_UNICODE_NORMALIZATION_IGNORED = "unicode-normalization-ignored"; 
@@ -83,6 +85,8 @@ final class DigesterBeanDefinitionParser extends AbstractEncryptionBeanDefinitio
         processBooleanAttribute(element, builder, PARAM_INVERT_POSITION_OF_PLAIN_SALT_IN_ENCRYPTION_RESULTS, "invertPositionOfPlainSaltInEncryptionResults");
         processBooleanAttribute(element, builder, PARAM_USE_LENIENT_SALT_SIZE_CHECK, "useLenientSaltSizeCheck");
         processIntegerAttribute(element, builder, PARAM_POOL_SIZE, "poolSize");
+        processStringAttribute(element, builder, PARAM_PROFILE, "profile");
+        processBeanAttribute(element, builder, PARAM_CRYPTO_PROVIDER, "cryptoProvider");
         
         processStringAttribute(element, builder, PARAM_STRING_OUTPUT_TYPE, "stringOutputType");
         processBooleanAttribute(element, builder, PARAM_UNICODE_NORMALIZATION_IGNORED, "unicodeNormalizationIgnored");

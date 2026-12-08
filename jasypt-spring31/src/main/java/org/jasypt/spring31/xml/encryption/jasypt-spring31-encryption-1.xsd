@@ -63,6 +63,18 @@
             <xsd:attribute name="provider-class-name-env-name" type="xsd:string"/>
             <xsd:attribute name="provider-class-name-sys-property-name" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider. The
+                        encryptors using this configuration will obtain all their cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) from it instead of
+                        the global default provider (org.jasypt.crypto.CryptoProviders.getDefault()).
+                        A "crypto-provider" set directly on the encryptor element takes precedence
+                        over this one. If not specified, the behaviour is unchanged.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="provider-name-env-name" type="xsd:string"/>
             <xsd:attribute name="provider-name-sys-property-name" type="xsd:string"/>
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
@@ -114,6 +126,32 @@
             <xsd:attribute name="pool-size" type="xsd:integer"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default PBE settings of this object (for example "pbe.strong"). Only "pbe.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "pbe.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this encryptor to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="iv-generator-bean" type="xsd:string"/>
             <xsd:attribute name="scope" type="xsd:string">
@@ -154,6 +192,32 @@
             <xsd:attribute name="pool-size" type="xsd:integer"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default PBE settings of this object (for example "pbe.strong"). Only "pbe.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "pbe.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this encryptor to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="iv-generator-bean" type="xsd:string"/>
             <xsd:attribute name="string-output-type" type="xsd:string"/>
@@ -195,6 +259,32 @@
             <xsd:attribute name="pool-size" type="xsd:integer"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default PBE settings of this object (for example "pbe.strong"). Only "pbe.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "pbe.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this encryptor to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="iv-generator-bean" type="xsd:string"/>
             <xsd:attribute name="scope" type="xsd:string">
@@ -235,6 +325,32 @@
             <xsd:attribute name="pool-size" type="xsd:integer"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default PBE settings of this object (for example "pbe.strong"). Only "pbe.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "pbe.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this encryptor to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="iv-generator-bean" type="xsd:string"/>
             <xsd:attribute name="scope" type="xsd:string">
@@ -347,6 +463,18 @@
             <xsd:attribute name="salt-generator-class-name-sys-property-name" type="xsd:string"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider. The
+                        digesters using this configuration will obtain all their cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) from it instead of
+                        the global default provider (org.jasypt.crypto.CryptoProviders.getDefault()).
+                        A "crypto-provider" set directly on the digester element takes precedence
+                        over this one. If not specified, the behaviour is unchanged.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="provider-name-env-name" type="xsd:string"/>
             <xsd:attribute name="provider-name-sys-property-name" type="xsd:string"/>
             <xsd:attribute name="provider-class-name" type="xsd:string"/>
@@ -415,6 +543,32 @@
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default digest settings of this object (for example "password.strong"). Only "digest.*" and "password.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "digest.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this digester to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="invert-position-of-salt-in-message-before-digesting" type="xsd:boolean"/>
             <xsd:attribute name="invert-position-of-plain-salt-in-encryption-results" type="xsd:boolean"/>
             <xsd:attribute name="use-lenient-salt-size-check" type="xsd:boolean"/>
@@ -458,6 +612,32 @@
             <xsd:attribute name="salt-generator-bean" type="xsd:string"/>
             <xsd:attribute name="provider-bean" type="xsd:string"/>
             <xsd:attribute name="provider-name" type="xsd:string"/>
+            <xsd:attribute name="profile" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of the org.jasypt.crypto.CryptoPolicy profile that supplies the
+                        default digest settings of this object (for example "password.strong"). Only "digest.*" and "password.*"
+                        profiles are accepted. The profile only supplies defaults: any value set explicitly
+                        through the other attributes of this element (for example "algorithm") or through
+                        the "config-bean" always takes precedence over it. The profile values can be
+                        overridden externally (system properties jasypt.crypto.<profile>.<key>, environment
+                        variables or jasypt-crypto.properties). An unknown profile name, or a profile of the
+                        wrong kind, makes the bean creation fail. If not specified, the "digest.default" profile
+                        is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
+            <xsd:attribute name="crypto-provider" type="xsd:string">
+                <xsd:annotation>
+                    <xsd:documentation><![CDATA[
+                        Optional name of a bean implementing org.jasypt.crypto.CryptoProvider, which will
+                        be used by this digester to obtain all its cryptographic primitives
+                        (Cipher, SecretKeyFactory, MessageDigest, SecureRandom...) instead of the global
+                        default provider (org.jasypt.crypto.CryptoProviders.getDefault()). If not
+                        specified, the global default provider is used, exactly as before.
+                    ]]></xsd:documentation>
+                </xsd:annotation>
+            </xsd:attribute>
             <xsd:attribute name="invert-position-of-salt-in-message-before-digesting" type="xsd:boolean"/>
             <xsd:attribute name="invert-position-of-plain-salt-in-encryption-results" type="xsd:boolean"/>
             <xsd:attribute name="use-lenient-salt-size-check" type="xsd:boolean"/>

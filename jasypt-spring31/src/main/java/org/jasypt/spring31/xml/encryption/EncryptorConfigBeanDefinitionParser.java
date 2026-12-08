@@ -56,6 +56,7 @@ final class EncryptorConfigBeanDefinitionParser extends AbstractEncryptionBeanDe
     private static final String PARAM_SALT_GENERATOR_CLASS_NAME = "salt-generator-class-name";
     private static final String PARAM_IV_GENERATOR_BEAN = "iv-generator-bean";
     private static final String PARAM_IV_GENERATOR_CLASS_NAME = "iv-generator-class-name";
+    private static final String PARAM_CRYPTO_PROVIDER = "crypto-provider";
     private static final Set<String> PARAMS_SIMPLE =
             new HashSet<String>(Arrays.asList(
                 new String[] {
@@ -69,7 +70,8 @@ final class EncryptorConfigBeanDefinitionParser extends AbstractEncryptionBeanDe
                     PARAM_SALT_GENERATOR_BEAN,
                     PARAM_SALT_GENERATOR_CLASS_NAME,
                     PARAM_IV_GENERATOR_BEAN,
-                    PARAM_IV_GENERATOR_CLASS_NAME
+                    PARAM_IV_GENERATOR_CLASS_NAME,
+                    PARAM_CRYPTO_PROVIDER
                 }));
 
     // string
@@ -160,6 +162,7 @@ final class EncryptorConfigBeanDefinitionParser extends AbstractEncryptionBeanDe
         processStringAttribute(element, builder, PARAM_SALT_GENERATOR_CLASS_NAME, "saltGeneratorClassName");
         processBeanAttribute(element, builder, PARAM_IV_GENERATOR_BEAN, "ivGenerator");
         processStringAttribute(element, builder, PARAM_IV_GENERATOR_CLASS_NAME, "ivGeneratorClassName");
+        processBeanAttribute(element, builder, PARAM_CRYPTO_PROVIDER, "cryptoProvider");
         
         processStringAttribute(element, builder, PARAM_STRING_OUTPUT_TYPE, "stringOutputType");
 
