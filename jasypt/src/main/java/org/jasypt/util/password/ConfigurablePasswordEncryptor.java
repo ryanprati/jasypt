@@ -21,7 +21,8 @@ package org.jasypt.util.password;
 
 import java.security.Provider;
 
-import org.jasypt.digest.StandardByteDigester;
+import org.jasypt.crypto.AlgorithmProfile;
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardStringDigester;
 import org.jasypt.digest.config.DigesterConfig;
 
@@ -40,6 +41,28 @@ import org.jasypt.digest.config.DigesterConfig;
  * <p>
  * The results obtained when encoding with this class are encoded in
  * BASE64 form.
+ * </p>
+ * <p>
+ * The defaults of the internal digester come from the {@link CryptoPolicy}
+ * profile <tt>password.configurable</tt>
+ * ({@link CryptoPolicy#PROFILE_PASSWORD_CONFIGURABLE}), whose built-in values
+ * are the ones this class has always used:
+ * <ul>
+ *   <li>Algorithm: <tt>MD5</tt>.</li>
+ *   <li>Salt size: <tt>8 bytes</tt>.</li>
+ *   <li>Iterations: <tt>1000</tt>.</li>
+ *   <li>Output type: <tt>base64</tt>.</li>
+ * </ul>
+ * These defaults can be overridden with the system properties
+ * <tt>jasypt.crypto.password.configurable.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.password.configurable.iterations</tt>), the environment
+ * variables <tt>JASYPT_CRYPTO_PASSWORD_CONFIGURABLE_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}). They
+ * are resolved when the first password is encrypted or checked, and only
+ * apply to what was not configured with the <tt>setX()</tt> methods or the
+ * {@link DigesterConfig} object, which always win over the profile. The
+ * profile never overrides {@link #setPlainDigest(boolean) setPlainDigest(true)}
+ * (1 iteration, no salt).
  * </p>
  * <p>
  * The required steps to use it are:
@@ -73,6 +96,7 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
     public ConfigurablePasswordEncryptor() {
         super();
         this.digester = new StandardStringDigester();
+        this.digester.setProfile(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE);
     }
 
 
@@ -193,16 +217,37 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
      * jasypt's usual stronger mechanism for password encryption (based
      * on the use of a salt and the iteration of the hash function).
      * 
+     * <p>
+     * Both values explicitly set the iteration count and the salt size
+     * of the internal digester, so they win over the
+     * <tt>password.configurable</tt> profile and over a {@link DigesterConfig}
+     * object:
+     * </p>
+     * <ul>
+     *   <li><tt>true</tt>: 1 iteration and no salt, whatever the profile
+     *       says.</li>
+     *   <li><tt>false</tt>: the <tt>iterations</tt> and <tt>saltSizeBytes</tt>
+     *       of the <tt>password.configurable</tt> profile, resolved through
+     *       {@link CryptoPolicy#get(String)} when this method is called
+     *       (built-in values: 1000 iterations and 8 bytes, the values used
+     *       by previous versions).</li>
+     * </ul>
+     * 
      * @param plainDigest true for using plain digests, false for the strong
      *        salt and iteration count based mechanism.
+     * @throws org.jasypt.exceptions.EncryptionInitializationException if
+     *         <tt>plainDigest</tt> is false and a configured value of the
+     *         <tt>password.configurable</tt> profile is invalid.
      */
     public void setPlainDigest(final boolean plainDigest) {
         if (plainDigest) {
             this.digester.setIterations(1);
             this.digester.setSaltSizeBytes(0);
         } else {
-            this.digester.setIterations(StandardByteDigester.DEFAULT_ITERATIONS);
-            this.digester.setSaltSizeBytes(StandardByteDigester.DEFAULT_SALT_SIZE_BYTES);
+            final AlgorithmProfile profile =
+                CryptoPolicy.get(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE);
+            this.digester.setIterations(profile.getIterations());
+            this.digester.setSaltSizeBytes(profile.getSaltSizeBytes());
         }
     }
 
