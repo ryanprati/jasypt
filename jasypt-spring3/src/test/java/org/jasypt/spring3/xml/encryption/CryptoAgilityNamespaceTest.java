@@ -153,6 +153,13 @@ public class CryptoAgilityNamespaceTest extends TestCase {
     }
 
 
+    public void testConfigBeanWinsOverDigesterProfile() throws Exception {
+        final StringDigester digester = (StringDigester) context().getBean("configBeanDigester");
+        // algorithm from the config-bean, iterations and salt size from password.strong
+        assertDigestsWith(digester, newDigester("SHA-1", 100000, 16), newDigester("SHA-256", 100000, 16));
+    }
+
+
     public void testSystemPropertyOverridesProfileOfEncryptor() throws Exception {
         setSystemProperty(PBE_STRONG_ALGORITHM_PROPERTY, SHA1_DESEDE);
 
@@ -321,6 +328,20 @@ public class CryptoAgilityNamespaceTest extends TestCase {
                     RecordingCryptoProvider.GET_MESSAGE_DIGEST);
         assertFalse(requested.isEmpty());
         assertOnly("SHA-1", requested);
+    }
+
+
+    public void testDigesterCryptoProviderWinsOverConfigCryptoProvider() throws Exception {
+        final StringDigester digester =
+            (StringDigester) context().getBean("elementProviderDigester");
+        assertDigestsWith(digester, newDigester("SHA-1", 1000, 8), newDigester("MD5", 1000, 8));
+        final List<String> requested =
+            provider("digesterElementProvider").getRequestedAlgorithms(
+                    RecordingCryptoProvider.GET_MESSAGE_DIGEST);
+        assertFalse(requested.isEmpty());
+        assertOnly("SHA-1", requested);
+        assertTrue(provider("overriddenDigesterConfigProvider").getRequestedAlgorithms(
+                RecordingCryptoProvider.GET_MESSAGE_DIGEST).isEmpty());
     }
 
 

@@ -25,6 +25,8 @@
   <bean id="byteDigesterProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
   <bean id="pooledDigesterProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
   <bean id="digesterConfigProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="overriddenDigesterConfigProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="digesterElementProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
 
 
   <!-- profile -->
@@ -78,5 +80,13 @@
   <encryption:digester-config id="providerDigesterConfig" algorithm="SHA-1"
       crypto-provider="digesterConfigProvider"/>
   <encryption:string-digester id="configProviderDigester" config-bean="providerDigesterConfig"/>
+
+  <encryption:digester-config id="sha1DigesterConfig" algorithm="SHA-1"/>
+  <encryption:string-digester id="configBeanDigester" profile="password.strong" config-bean="sha1DigesterConfig"/>
+
+  <encryption:digester-config id="overriddenProviderDigesterConfig" algorithm="SHA-1"
+      crypto-provider="overriddenDigesterConfigProvider"/>
+  <encryption:string-digester id="elementProviderDigester" config-bean="overriddenProviderDigesterConfig"
+      crypto-provider="digesterElementProvider"/>
 
 </beans>
