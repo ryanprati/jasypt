@@ -784,8 +784,9 @@ public final class StandardByteDigester implements ByteDigester {
 
     /*
      * Returns the profile resolved by initialize() (null if the digester
-     * has not been initialized yet). Used by StandardStringDigester, which
-     * must not resolve the policy a second time.
+     * has not been initialized yet). StandardStringDigester does not use it
+     * for its own initialization (it needs the profile before this digester
+     * is marked as initialized: see resolveProfile()).
      */
     AlgorithmProfile getResolvedProfile() {
         return this.resolvedProfile;
@@ -978,18 +979,53 @@ public final class StandardByteDigester implements ByteDigester {
      *
      */
     public synchronized void initialize() {
-        
+
+        // Double-check to avoid synchronization issues
+        if (!this.initialized) {
+            /*
+             * Default values (lowest precedence) come from the crypto policy
+             * profile, resolved once, now.
+             */
+            initialize(resolveProfile());
+        }
+
+    }
+
+
+    /*
+     * Resolves (without caching it) the crypto policy profile selected for
+     * this digester. Used by initialize() and by StandardStringDigester,
+     * which needs the profile (its outputType) before the byte digester is
+     * marked as initialized and passes it to initialize(AlgorithmProfile),
+     * so that the policy is resolved only once per initialization.
+     */
+    synchronized AlgorithmProfile resolveProfile() {
+        return CryptoPolicy.get(this.profileName);
+    }
+
+
+    /*
+     * Initializes the digester (if it is not initialized yet) using the
+     * specified profile, which must have been obtained from resolveProfile()
+     * while holding this digester's monitor, so that the profile name cannot
+     * have changed in between.
+     */
+    synchronized void initialize(final AlgorithmProfile profile) {
+
         // Double-check to avoid synchronization issues
         if (!this.initialized) {
 
+            CommonUtils.validateNotNull(profile, "Profile cannot be null");
+            CommonUtils.validateIsTrue(this.profileName.equals(profile.getName()),
+                    "Profile " + profile.getName() + " does not correspond to " +
+                    "the selected profile " + this.profileName);
+
             /*
-             * Default values (lowest precedence) come from the crypto policy
-             * profile, resolved once, now. They are applied after the config
-             * merge, only where neither a setX method nor the config object
-             * provided a value.
+             * The profile values are applied after the config merge, only
+             * where neither a setX method nor the config object provided
+             * a value.
              */
-            final AlgorithmProfile profile = CryptoPolicy.get(this.profileName);
-            
+
             String configAlgorithm = null;
             Integer configSaltSizeBytes = null;
             Integer configIterations = null;
