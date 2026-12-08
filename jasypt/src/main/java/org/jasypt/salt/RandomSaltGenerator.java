@@ -46,7 +46,8 @@ import org.jasypt.exceptions.EncryptionInitializationException;
  * <p>
  * Since 1.9.4, the {@link SecureRandom} is obtained through the
  * {@link CryptoProvider} SPI: from {@link CryptoProviders#getDefault()} at
- * instantiation time, or from the provider set with
+ * instantiation time (or from the provider passed to the constructor), or
+ * from the provider set with
  * {@link #setCryptoProvider(CryptoProvider)}. There is no fallback: if the
  * algorithm is not available, an {@link EncryptionInitializationException}
  * is thrown.
@@ -109,9 +110,32 @@ public class RandomSaltGenerator implements SaltGenerator {
      * 
      */
     public RandomSaltGenerator(final String secureRandomAlgorithm) {
+        this(secureRandomAlgorithm, null);
+    }
+
+
+    /**
+     * <p>
+     * Creates a new instance of <tt>RandomSaltGenerator</tt> specifying a
+     * secure random number generation algorithm and the
+     * {@link CryptoProvider} from which the {@link SecureRandom} is obtained.
+     * Unlike calling {@link #setCryptoProvider(CryptoProvider)} after
+     * instantiation, the default provider is not consulted at all when a
+     * provider is specified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param secureRandomAlgorithm the secure random algorithm.
+     * @param cryptoProvider the provider to be used, or <tt>null</tt> for
+     *        the default provider ({@link CryptoProviders#getDefault()}).
+     * @throws EncryptionInitializationException if the algorithm is not
+     *         available from the provider.
+     */
+    public RandomSaltGenerator(final String secureRandomAlgorithm, final CryptoProvider cryptoProvider) {
         super();
         this.secureRandomAlgorithm = secureRandomAlgorithm;
-        this.random = CryptoProviders.obtainSecureRandom(null, secureRandomAlgorithm);
+        this.random = CryptoProviders.obtainSecureRandom(cryptoProvider, secureRandomAlgorithm);
     }
 
 

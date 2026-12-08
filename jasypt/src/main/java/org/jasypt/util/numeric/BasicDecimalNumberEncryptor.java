@@ -21,6 +21,7 @@ package org.jasypt.util.numeric;
 
 import java.math.BigDecimal;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.encryption.pbe.StandardPBEBigDecimalEncryptor;
 
 /**
@@ -30,11 +31,20 @@ import org.jasypt.encryption.pbe.StandardPBEBigDecimalEncryptor;
  * </p>
  * <p>
  * This class internally holds a {@link StandardPBEBigDecimalEncryptor} 
- * configured this way:
+ * configured by the {@link CryptoPolicy} profile <tt>pbe.basic</tt>
+ * ({@link CryptoPolicy#PROFILE_PBE_BASIC}), whose built-in values are the ones this
+ * class has always used:
  * <ul>
  *   <li>Algorithm: <tt>PBEWithMD5AndDES</tt>.</li>
  *   <li>Key obtention iterations: <tt>1000</tt>.</li>
  * </ul>
+ * </p>
+ * <p>
+ * These values can be overridden with the system properties
+ * <tt>jasypt.crypto.pbe.basic.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.pbe.basic.iterations</tt>), the environment variables
+ * <tt>JASYPT_CRYPTO_PBE_BASIC_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}).
  * </p>
  * <p>
  * The required steps to use it are:
@@ -68,7 +78,7 @@ public final class BasicDecimalNumberEncryptor implements DecimalNumberEncryptor
     public BasicDecimalNumberEncryptor() {
         super();
         this.encryptor = new StandardPBEBigDecimalEncryptor();
-        this.encryptor.setAlgorithm("PBEWithMD5AndDES");
+        this.encryptor.setProfile(CryptoPolicy.PROFILE_PBE_BASIC);
     }
 
     

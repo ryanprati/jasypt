@@ -19,8 +19,8 @@
  */
 package org.jasypt.util.binary;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.encryption.pbe.StandardPBEByteEncryptor;
-import org.jasypt.iv.RandomIvGenerator;
 
 
 /**
@@ -30,11 +30,21 @@ import org.jasypt.iv.RandomIvGenerator;
  * </p>
  * <p>
  * This class internally holds a {@link StandardPBEByteEncryptor} 
- * configured this way:
+ * configured by the {@link CryptoPolicy} profile <tt>pbe.aes256</tt>
+ * ({@link CryptoPolicy#PROFILE_PBE_AES256}), whose built-in values are the ones this
+ * class has always used:
  * <ul>
  *   <li>Algorithm: <tt>PBEWithHMACSHA512AndAES_256</tt>.</li>
  *   <li>Key obtention iterations: <tt>1000</tt>.</li>
+ *   <li>IV generator: <tt>random</tt>, IV size: <tt>16</tt> bytes.</li>
  * </ul>
+ * </p>
+ * <p>
+ * These values can be overridden with the system properties
+ * <tt>jasypt.crypto.pbe.aes256.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.pbe.aes256.iterations</tt>), the environment variables
+ * <tt>JASYPT_CRYPTO_PBE_AES256_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}).
  * </p>
  * <p>
  * The required steps to use it are:
@@ -68,8 +78,7 @@ public final class AES256BinaryEncryptor implements BinaryEncryptor {
     public AES256BinaryEncryptor() {
         super();
         this.encryptor = new StandardPBEByteEncryptor();
-        this.encryptor.setAlgorithm("PBEWithHMACSHA512AndAES_256");
-        this.encryptor.setIvGenerator(new RandomIvGenerator());
+        this.encryptor.setProfile(CryptoPolicy.PROFILE_PBE_AES256);
     }
 
     

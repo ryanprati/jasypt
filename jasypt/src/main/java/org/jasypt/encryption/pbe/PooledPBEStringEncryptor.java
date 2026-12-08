@@ -22,6 +22,11 @@ package org.jasypt.encryption.pbe;
 import java.security.Provider;
 
 import org.jasypt.commons.CommonUtils;
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.ProviderRef;
+import org.jasypt.encryption.pbe.config.CryptoProviderAwarePBEConfig;
 import org.jasypt.encryption.pbe.config.PBEConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
 import org.jasypt.iv.IvGenerator;
@@ -281,6 +286,72 @@ public final class PooledPBEStringEncryptor implements PBEStringCleanablePasswor
      */
     public void setProvider(final Provider provider) {
         this.firstEncryptor.setProvider(provider);
+    }
+
+
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used for obtaining the
+     * <tt>SecretKeyFactory</tt>, the <tt>Cipher</tt> objects and the PBE
+     * parameter specs. The security provider / provider name set on this
+     * encryptor (if any) are passed to it as a {@link ProviderRef}. Every
+     * encryptor in the pool uses this crypto provider.
+     * </p>
+     * <p>
+     * A crypto provider set with this method overrides the one returned by
+     * a {@link CryptoProviderAwarePBEConfig} config object, which in turn
+     * overrides the default one ({@link CryptoProviders#getDefault()}).
+     * Setting <tt>null</tt> removes the explicit setting, so that the
+     * config's crypto provider (if any) or else the default one is used.
+     * </p>
+     * <p>
+     * If an explicit (or config) crypto provider is in effect, the default
+     * salt / IV generators created by this encryptor (when no salt / IV
+     * generator is configured) also obtain their <tt>SecureRandom</tt> from
+     * it. Salt and IV generators supplied by the user are never modified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        to remove the explicit setting.
+     * @throws AlreadyInitializedException if the encryptor has already been
+     *         initialized.
+     */
+    public synchronized void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.firstEncryptor.setCryptoProvider(cryptoProvider);
+    }
+
+
+    /**
+     * <p>
+     * Sets the name of the {@link CryptoPolicy} profile providing the default
+     * values (algorithm, key-obtention iterations, salt and IV sizes, IV
+     * generator and legacy algorithms) for this encryptor. It must be the
+     * name of an existing profile starting with <tt>pbe.</tt> (for example
+     * {@link CryptoPolicy#PROFILE_PBE_STRONG}). Every encryptor in the pool
+     * uses the values resolved from this profile.
+     * </p>
+     * <p>
+     * The profile is the lowest-precedence layer only: values specified
+     * with a <tt>setX</tt> method or by a {@link PBEConfig} object still win.
+     * The profile values are resolved when the encryptor is initialized.
+     * </p>
+     * <p>
+     * Default: {@link CryptoPolicy#PROFILE_PBE_DEFAULT}.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param profileName the name of the <tt>pbe.*</tt> profile.
+     * @throws IllegalArgumentException if the name is empty, does not
+     *         correspond to an existing profile, or does not start with
+     *         <tt>pbe.</tt>.
+     * @throws AlreadyInitializedException if the encryptor has already been
+     *         initialized.
+     */
+    public synchronized void setProfile(final String profileName) {
+        this.firstEncryptor.setProfile(profileName);
     }
     
     
