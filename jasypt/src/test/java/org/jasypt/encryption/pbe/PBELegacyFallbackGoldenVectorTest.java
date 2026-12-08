@@ -279,21 +279,6 @@ public class PBELegacyFallbackGoldenVectorTest extends PBEEncryptorDelegationTes
 
 
     /**
-     * @return true if decryption succeeds and gives the expected message;
-     *         false if it fails or gives a different value (wrong key that
-     *         happened to pass the padding check).
-     */
-    private static boolean decrypts(final Target target, final Object encrypted,
-            final Object expected) {
-        try {
-            return target.sameMessage(expected, target.decrypt(encrypted));
-        } catch (final RuntimeException e) {
-            return false;
-        }
-    }
-
-
-    /**
      * The observable outcome of a decryption: the exception class, message
      * and cause class, or the decrypted value.
      */

@@ -78,16 +78,6 @@ public class PBEUtilPolicyOverrideTest extends PBEEncryptorDelegationTestSupport
     }
 
 
-    private static boolean decrypts(final Target target, final Object encrypted,
-            final Object message) {
-        try {
-            return target.sameMessage(message, target.decrypt(encrypted));
-        } catch (final RuntimeException e) {
-            return false;
-        }
-    }
-
-
     /**
      * Asserts that the output decrypts with the explicitly configured
      * (algorithm, iterations) and does not with the other ones.

@@ -380,6 +380,21 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
     }
 
 
+    /**
+     * @return true if decryption succeeds and gives the expected message;
+     *         false if it fails or gives a different value (wrong key that
+     *         happened to pass the padding check).
+     */
+    protected static boolean decrypts(final Target target, final Object encrypted,
+            final Object expected) {
+        try {
+            return target.sameMessage(expected, target.decrypt(encrypted));
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
+
     protected static void assertAllCallsUseAlgorithm(final RecordingCryptoProvider recorder,
             final String method, final String algorithm) {
         final List<RecordingCryptoProvider.Call> calls = recorder.getCalls(method);
