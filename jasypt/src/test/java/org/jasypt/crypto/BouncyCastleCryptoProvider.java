@@ -19,7 +19,9 @@
  */
 package org.jasypt.crypto;
 
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.NoSuchProviderException;
 import java.security.Provider;
 import java.util.Collections;
 import java.util.HashMap;
@@ -37,8 +39,11 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
  * Test-scope {@link CryptoProvider} backed by Bouncy Castle: Ciphers and
  * SecretKeyFactories always come from a (non-registered)
  * {@link BouncyCastleProvider} object, whatever the {@link ProviderRef}
- * says. Every other request (SecureRandom, MessageDigest, PBE parameter
- * specs, algorithm lists) is served by {@link JcaCryptoProvider}.
+ * says. MessageDigests come from the same object when no explicit
+ * provider (object or name) is requested, and from the requested provider
+ * otherwise (exactly like {@link JcaCryptoProvider}). Every other request
+ * (SecureRandom, PBE parameter specs, algorithm lists) is served by
+ * {@link JcaCryptoProvider}.
  * </p>
  * <p>
  * Bouncy Castle registers the PKCS#12 algorithms that SunJCE calls
@@ -93,6 +98,15 @@ public class BouncyCastleCryptoProvider extends JcaCryptoProvider {
     public SecretKeyFactory getSecretKeyFactory(final String algorithm, final ProviderRef provider)
             throws NoSuchAlgorithmException {
         return SecretKeyFactory.getInstance(toBouncyCastleName(algorithm), this.bouncyCastle);
+    }
+
+
+    public MessageDigest getMessageDigest(final String algorithm, final ProviderRef provider)
+            throws NoSuchAlgorithmException, NoSuchProviderException {
+        if (provider == null || provider.isDefault()) {
+            return MessageDigest.getInstance(algorithm, this.bouncyCastle);
+        }
+        return super.getMessageDigest(algorithm, provider);
     }
 
 }
