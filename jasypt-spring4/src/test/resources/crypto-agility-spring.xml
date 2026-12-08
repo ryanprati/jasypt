@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:encryption="http://www.jasypt.org/schema/encryption"
+    xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-4.0.xsd
+        http://www.jasypt.org/schema/encryption
+        http://www.jasypt.org/schema/encryption/jasypt-spring4-encryption-1.xsd">
+
+  <!--
+    Crypto-agility attributes of the encryption namespace (since 1.9.4):
+    "profile" selects the CryptoPolicy profile that supplies the defaults
+    (explicit attributes and config beans win), "crypto-provider" references
+    a org.jasypt.crypto.CryptoProvider bean. Used by CryptoAgilityNamespaceTest.
+  -->
+
+  <!-- One recording provider per consumer, so that the tests can tell them apart -->
+  <bean id="profileEncryptorProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="byteEncryptorProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="pooledEncryptorProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="bigDecimalEncryptorProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="bigIntegerEncryptorProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="encryptorConfigProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="overriddenEncryptorConfigProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="encryptorElementProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="byteDigesterProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="pooledDigesterProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="digesterConfigProvider" class="org.jasypt.spring4.xml.encryption.RecordingCryptoProvider"/>
+
+
+  <!-- profile -->
+
+  <encryption:string-encryptor id="plainEncryptor" password="jasypt"/>
+
+  <encryption:string-encryptor id="profileEncryptor" password="jasypt" profile="pbe.strong"/>
+
+  <encryption:string-encryptor id="explicitAlgorithmEncryptor" password="jasypt" profile="pbe.strong"
+      algorithm="PBEWithMD5AndDES"/>
+
+  <encryption:encryptor-config id="desConfig" password="jasypt" algorithm="PBEWithMD5AndDES"/>
+  <encryption:string-encryptor id="configBeanEncryptor" profile="pbe.strong" config-bean="desConfig"/>
+
+  <encryption:string-digester id="profileDigester" profile="password.strong"/>
+
+  <encryption:string-digester id="explicitAlgorithmDigester" profile="password.strong" algorithm="SHA-1"/>
+
+
+  <!-- crypto-provider (and profile) -->
+
+  <encryption:string-encryptor id="profileProviderEncryptor" password="jasypt" profile="pbe.strong"
+      crypto-provider="profileEncryptorProvider"/>
+
+  <encryption:byte-encryptor id="providerByteEncryptor" password="jasypt"
+      crypto-provider="byteEncryptorProvider"/>
+
+  <encryption:string-encryptor id="pooledProviderEncryptor" password="jasypt" pool-size="2"
+      profile="pbe.strong" crypto-provider="pooledEncryptorProvider"/>
+
+  <encryption:big-decimal-encryptor id="providerBigDecimalEncryptor" password="jasypt"
+      profile="pbe.basic" crypto-provider="bigDecimalEncryptorProvider"/>
+
+  <encryption:big-integer-encryptor id="providerBigIntegerEncryptor" password="jasypt"
+      profile="pbe.basic" crypto-provider="bigIntegerEncryptorProvider"/>
+
+  <encryption:encryptor-config id="providerConfig" password="jasypt" crypto-provider="encryptorConfigProvider"/>
+  <encryption:string-encryptor id="configProviderEncryptor" config-bean="providerConfig"/>
+
+  <encryption:encryptor-config id="overriddenProviderConfig" password="jasypt"
+      crypto-provider="overriddenEncryptorConfigProvider"/>
+  <encryption:string-encryptor id="elementProviderEncryptor" config-bean="overriddenProviderConfig"
+      crypto-provider="encryptorElementProvider"/>
+
+  <encryption:byte-digester id="providerByteDigester" profile="digest.default"
+      crypto-provider="byteDigesterProvider"/>
+
+  <encryption:string-digester id="pooledProviderDigester" pool-size="2" profile="password.strong"
+      crypto-provider="pooledDigesterProvider"/>
+
+  <encryption:digester-config id="providerDigesterConfig" algorithm="SHA-1"
+      crypto-provider="digesterConfigProvider"/>
+  <encryption:string-digester id="configProviderDigester" config-bean="providerDigesterConfig"/>
+
+</beans>
