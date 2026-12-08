@@ -721,26 +721,7 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         for (int i = 1; i < size; i++) {
             
             final StandardPBEByteEncryptor clone = new StandardPBEByteEncryptor();
-            clone.setPasswordCharArray(copiedPassword);
-            if (CommonUtils.isNotEmpty(this.algorithm)) {
-                clone.setAlgorithm(this.algorithm);
-            }
-            clone.setKeyObtentionIterations(this.keyObtentionIterations);
-            if (this.provider != null) {
-                clone.setProvider(this.provider);
-            }
-            if (this.providerName != null) {
-                clone.setProviderName(this.providerName);
-            }
-            if (this.saltGenerator != null) {
-                clone.setSaltGenerator(this.saltGenerator);
-            }
-            if (this.ivGenerator != null) {
-                clone.setIvGenerator(this.ivGenerator);
-            }
-            clone.setProfile(this.profileName);
-            clone.setCryptoProvider(this.cryptoProvider);
-            clone.setLegacyAlgorithms(this.legacyAlgorithms);
+            copyConfigurationTo(clone, copiedPassword);
             
             clones[i] = clone;
             
@@ -1076,22 +1057,12 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 this.legacyAlgorithms.get(i);
             
             final StandardPBEByteEncryptor encryptor = new StandardPBEByteEncryptor();
-            encryptor.setPasswordCharArray(this.password);
+            copyConfigurationTo(encryptor, this.password);
             encryptor.setAlgorithm(legacyAlgorithm.getAlgorithm());
             encryptor.setKeyObtentionIterations(
                     legacyAlgorithm.hasIterations()? 
                             legacyAlgorithm.getIterations().intValue() : 
                             this.keyObtentionIterations);
-            encryptor.setSaltGenerator(this.saltGenerator);
-            encryptor.setIvGenerator(this.ivGenerator);
-            if (this.provider != null) {
-                encryptor.setProvider(this.provider);
-            }
-            if (this.providerName != null) {
-                encryptor.setProviderName(this.providerName);
-            }
-            encryptor.setCryptoProvider(this.cryptoProvider);
-            encryptor.setProfile(this.profileName);
             encryptor.setLegacyAlgorithms(noLegacyAlgorithms);
             
             encryptors[i] = encryptor;
@@ -1100,6 +1071,37 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         
         return encryptors;
         
+    }
+
+
+    /*
+     * Copies onto 'target' every configuration property that must match this
+     * encryptor (password, algorithm, iterations, security provider, salt and
+     * IV generators, profile, crypto provider and legacy algorithms). Used for
+     * pool clones and legacy encryptors; callers override what differs.
+     */
+    private void copyConfigurationTo(final StandardPBEByteEncryptor target, 
+            final char[] passwordToUse) {
+        target.setPasswordCharArray(passwordToUse);
+        if (CommonUtils.isNotEmpty(this.algorithm)) {
+            target.setAlgorithm(this.algorithm);
+        }
+        target.setKeyObtentionIterations(this.keyObtentionIterations);
+        if (this.provider != null) {
+            target.setProvider(this.provider);
+        }
+        if (this.providerName != null) {
+            target.setProviderName(this.providerName);
+        }
+        if (this.saltGenerator != null) {
+            target.setSaltGenerator(this.saltGenerator);
+        }
+        if (this.ivGenerator != null) {
+            target.setIvGenerator(this.ivGenerator);
+        }
+        target.setProfile(this.profileName);
+        target.setCryptoProvider(this.cryptoProvider);
+        target.setLegacyAlgorithms(this.legacyAlgorithms);
     }
 
 
