@@ -83,9 +83,12 @@ import org.jasypt.salt.SaltGenerator;
  *       file, then the built-in values (the <tt>DEFAULT_*</tt> constants of
  *       this class for <tt>digest.default</tt>). The default salt generator
  *       is a {@link RandomSaltGenerator} whose <tt>SecureRandom</tt>
- *       algorithm comes from the <tt>random.salt</tt> profile (the
- *       digest profile's own <tt>secureRandomAlgorithm</tt> key is not
- *       read). The default crypto provider is
+ *       algorithm comes from the <tt>random.salt</tt> profile, which is
+ *       the single authoritative source for salt generation (as for
+ *       the PBE encryptors). The digest or password profile's own
+ *       <tt>secureRandomAlgorithm</tt> key is not used to generate salts;
+ *       {@link CryptoPolicy} logs a warning when it is configured. The
+ *       default crypto provider is
  *       {@link CryptoProviders#getDefault()}.</li>
  *   <li>Then, if a <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
  *       object has been set with

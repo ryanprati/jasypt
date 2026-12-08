@@ -334,9 +334,16 @@ The no-arg constructors of `RandomSaltGenerator` and `RandomIvGenerator` read
 The algorithm is resolved once, at construction, and the `SecureRandom` is obtained
 eagerly; an unavailable algorithm throws `EncryptionInitializationException`
 (cause `NoSuchAlgorithmException`), as before, with no fallback to `new SecureRandom()`.
-The `secureRandomAlgorithm` key of the PBE, digest and password profiles is not
-consumed yet: the Standard classes create their default generators with the no-arg
-constructors, which read `random.salt` / `random.iv`. The public `DEFAULT_*` constants stay for binary
+`random.salt` is the single authoritative source for the `SecureRandom` algorithm
+of the default salt generators, for PBE encryptors, digesters and password encryptors
+alike (`random.iv` likewise for IVs). The `secureRandomAlgorithm` key of the PBE,
+digest and password profiles is accepted and validated but not used to generate
+salts: the Standard classes create their default generators with the no-arg
+constructors, which read `random.salt` / `random.iv`. When the key is configured on a
+`digest.*` or `password.*` profile, `CryptoPolicy` logs a `java.util.logging` WARNING
+(logger `org.jasypt.crypto.CryptoPolicy`, once per policy instance, profile, source and
+value) pointing to `jasypt.crypto.random.salt.secureRandomAlgorithm` instead. Outputs
+do not change. The public `DEFAULT_*` constants stay for binary
 compatibility and are documented as "built-in default of profile X".
 
 ### Provider resolution

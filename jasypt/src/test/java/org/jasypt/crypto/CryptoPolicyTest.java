@@ -25,8 +25,13 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import junit.framework.TestCase;
 
@@ -694,5 +699,110 @@ public class CryptoPolicyTest extends TestCase {
         CryptoPolicy.reset();
         assertEquals(1000, CryptoPolicy.get("pbe.basic").getIterations());
     }
+
+
+    // ---------------------------------------------------------------------
+    // secureRandomAlgorithm of digest/password profiles (random.salt is
+    // authoritative for salt generation)
+    // ---------------------------------------------------------------------
+
+    private static final class RecordingHandler extends Handler {
+        final List<LogRecord> records = new ArrayList<LogRecord>();
+        public synchronized void publish(final LogRecord record) {
+            this.records.add(record);
+        }
+        public void flush() {
+            // nothing to flush
+        }
+        public void close() {
+            // nothing to close
+        }
+        synchronized List<LogRecord> warnings() {
+            final List<LogRecord> result = new ArrayList<LogRecord>();
+            for (int i = 0; i < this.records.size(); i++) {
+                final LogRecord r = this.records.get(i);
+                if (Level.WARNING.equals(r.getLevel())) {
+                    result.add(r);
+                }
+            }
+            return result;
+        }
+    }
+
+
+    private static List<LogRecord> captureWarnings(final Runnable action) {
+        final Logger logger = Logger.getLogger(CryptoPolicy.class.getName());
+        final RecordingHandler handler = new RecordingHandler();
+        final Level previousLevel = logger.getLevel();
+        logger.addHandler(handler);
+        logger.setLevel(Level.ALL);
+        try {
+            action.run();
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(previousLevel);
+        }
+        return handler.warnings();
+    }
+
+
+    public void testSecureRandomAlgorithmOnDigestAndPasswordProfilesLogsWarning() {
+        final String[] profiles = {
+            "digest.default", "password.basic", "password.strong",
+            "password.configurable", "password.rfc2307.smd5", "password.rfc2307.ssha"
+        };
+        for (int i = 0; i < profiles.length; i++) {
+            final String profile = profiles[i];
+            this.sys.setProperty("jasypt.crypto." + profile + ".secureRandomAlgorithm", "NativePRNG");
+            final List<LogRecord> warnings = captureWarnings(new Runnable() {
+                public void run() {
+                    // value is still accepted and validated: no output change
+                    assertEquals("NativePRNG",
+                            CryptoPolicyTest.this.policy.getProfile(profile).getSecureRandomAlgorithm());
+                }
+            });
+            assertEquals(profile, 1, warnings.size());
+            final String message = warnings.get(0).getMessage();
+            assertTrue(message, message.indexOf("\"" + profile + "\"") >= 0);
+            assertTrue(message, message.indexOf("NativePRNG") >= 0);
+            assertTrue(message, message.indexOf("jasypt.crypto.random.salt.secureRandomAlgorithm") >= 0);
+            assertTrue(message, message.indexOf("system property") >= 0);
+        }
+    }
+
+
+    public void testSecureRandomAlgorithmWarningIsLoggedOncePerSourceAndValue() {
+        this.env.setProperty("JASYPT_CRYPTO_DIGEST_DEFAULT_SECURE_RANDOM_ALGORITHM", "NativePRNG");
+        final List<LogRecord> warnings = captureWarnings(new Runnable() {
+            public void run() {
+                CryptoPolicyTest.this.policy.getProfile("digest.default");
+                CryptoPolicyTest.this.policy.getProfile("digest.default");
+                CryptoPolicyTest.this.policy.getProfile("digest.default");
+                // a different value is a new configuration: warn again
+                CryptoPolicyTest.this.env.setProperty(
+                        "JASYPT_CRYPTO_DIGEST_DEFAULT_SECURE_RANDOM_ALGORITHM", "SHA1PRNG");
+                CryptoPolicyTest.this.policy.getProfile("digest.default");
+            }
+        });
+        assertEquals(2, warnings.size());
+    }
+
+
+    public void testSecureRandomAlgorithmOnRandomAndPbeProfilesDoesNotWarn() {
+        this.sys.setProperty("jasypt.crypto.random.salt.secureRandomAlgorithm", "NativePRNG");
+        this.sys.setProperty("jasypt.crypto.random.iv.secureRandomAlgorithm", "NativePRNG");
+        this.sys.setProperty("jasypt.crypto.pbe.default.secureRandomAlgorithm", "NativePRNG");
+        final List<LogRecord> warnings = captureWarnings(new Runnable() {
+            public void run() {
+                CryptoPolicyTest.this.policy.getProfile("random.salt");
+                CryptoPolicyTest.this.policy.getProfile("random.iv");
+                CryptoPolicyTest.this.policy.getProfile("pbe.default");
+                // not configured on a digest profile: no warning either
+                CryptoPolicyTest.this.policy.getProfile("digest.default");
+            }
+        });
+        assertEquals(0, warnings.size());
+    }
+
 
 }
