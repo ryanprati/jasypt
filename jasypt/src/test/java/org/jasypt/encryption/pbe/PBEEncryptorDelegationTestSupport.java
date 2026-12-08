@@ -31,14 +31,16 @@ import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.CryptoProvider;
 import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.crypto.RecordingCryptoProvider;
+import org.jasypt.encryption.pbe.config.PBEConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
 
 
 /**
  * Shared fixture for the tests of the <tt>setCryptoProvider</tt> /
  * <tt>setProfile</tt> methods that the String, BigInteger, BigDecimal and
- * Pooled PBE encryptors delegate to {@link StandardPBEByteEncryptor}.
- * Global crypto state is reset before and after every test.
+ * Pooled PBE encryptors delegate to {@link StandardPBEByteEncryptor}, and for
+ * the crypto provider routing tests of every PBE encryptor (Standard, Pooled
+ * and util). Global crypto state is reset before and after every test.
  */
 public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
 
@@ -47,14 +49,18 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
     protected static final String STRONG_ALGORITHM = "PBEWithMD5AndTripleDES";
 
 
+    protected static final int POOL_SIZE = 4;
+
+
     /**
-     * Uniform view over the encryptor types under test.
+     * Uniform encrypt/decrypt view over any PBE encryptor (including the
+     * util encryptors, which have no configuration methods).
      */
-    protected static abstract class Target {
+    protected static abstract class Subject {
 
         private final String name;
 
-        protected Target(final String name) {
+        protected Subject(final String name) {
             super();
             this.name = name;
         }
@@ -63,11 +69,6 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
             return this.name;
         }
 
-        abstract void setPassword(String password);
-        abstract void setAlgorithm(String algorithm);
-        abstract void setCryptoProvider(CryptoProvider cryptoProvider);
-        abstract void setProfile(String profileName);
-        abstract void initialize();
         abstract Object message();
         abstract Object encrypt(Object message);
         abstract Object decrypt(Object encrypted);
@@ -78,6 +79,27 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
             }
             return a.equals(b);
         }
+
+    }
+
+
+    /**
+     * Uniform view over the configurable (Standard and Pooled) encryptor
+     * types under test.
+     */
+    protected static abstract class Target extends Subject {
+
+        protected Target(final String name) {
+            super(name);
+        }
+
+        abstract void setPassword(String password);
+        abstract void setAlgorithm(String algorithm);
+        abstract void setKeyObtentionIterations(int iterations);
+        abstract void setConfig(PBEConfig config);
+        abstract void setCryptoProvider(CryptoProvider cryptoProvider);
+        abstract void setProfile(String profileName);
+        abstract void initialize();
 
     }
 
@@ -101,6 +123,8 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         return new Target("StandardPBEByteEncryptor") {
             void setPassword(final String p) { e.setPassword(p); }
             void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
             void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
             void setProfile(final String p) { e.setProfile(p); }
             void initialize() { e.initialize(); }
@@ -116,6 +140,8 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         return new Target("StandardPBEStringEncryptor") {
             void setPassword(final String p) { e.setPassword(p); }
             void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
             void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
             void setProfile(final String p) { e.setProfile(p); }
             void initialize() { e.initialize(); }
@@ -131,6 +157,8 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         return new Target("StandardPBEBigIntegerEncryptor") {
             void setPassword(final String p) { e.setPassword(p); }
             void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
             void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
             void setProfile(final String p) { e.setProfile(p); }
             void initialize() { e.initialize(); }
@@ -146,6 +174,8 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         return new Target("StandardPBEBigDecimalEncryptor") {
             void setPassword(final String p) { e.setPassword(p); }
             void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
             void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
             void setProfile(final String p) { e.setProfile(p); }
             void initialize() { e.initialize(); }
@@ -156,11 +186,97 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
     }
 
 
+    protected static Target pooledByte() {
+        final PooledPBEByteEncryptor e = new PooledPBEByteEncryptor();
+        e.setPoolSize(POOL_SIZE);
+        return new Target("PooledPBEByteEncryptor") {
+            void setPassword(final String p) { e.setPassword(p); }
+            void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
+            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
+            void setProfile(final String p) { e.setProfile(p); }
+            void initialize() { e.initialize(); }
+            Object message() { return "A byte message".getBytes(); }
+            Object encrypt(final Object m) { return e.encrypt((byte[]) m); }
+            Object decrypt(final Object m) { return e.decrypt((byte[]) m); }
+        };
+    }
+
+
+    protected static Target pooledString() {
+        final PooledPBEStringEncryptor e = new PooledPBEStringEncryptor();
+        e.setPoolSize(POOL_SIZE);
+        return new Target("PooledPBEStringEncryptor") {
+            void setPassword(final String p) { e.setPassword(p); }
+            void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
+            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
+            void setProfile(final String p) { e.setProfile(p); }
+            void initialize() { e.initialize(); }
+            Object message() { return "A string message"; }
+            Object encrypt(final Object m) { return e.encrypt((String) m); }
+            Object decrypt(final Object m) { return e.decrypt((String) m); }
+        };
+    }
+
+
+    protected static Target pooledBigInteger() {
+        final PooledPBEBigIntegerEncryptor e = new PooledPBEBigIntegerEncryptor();
+        e.setPoolSize(POOL_SIZE);
+        return new Target("PooledPBEBigIntegerEncryptor") {
+            void setPassword(final String p) { e.setPassword(p); }
+            void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
+            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
+            void setProfile(final String p) { e.setProfile(p); }
+            void initialize() { e.initialize(); }
+            Object message() { return new BigInteger("-12345678901234567890"); }
+            Object encrypt(final Object m) { return e.encrypt((BigInteger) m); }
+            Object decrypt(final Object m) { return e.decrypt((BigInteger) m); }
+        };
+    }
+
+
+    protected static Target pooledBigDecimal() {
+        final PooledPBEBigDecimalEncryptor e = new PooledPBEBigDecimalEncryptor();
+        e.setPoolSize(POOL_SIZE);
+        return new Target("PooledPBEBigDecimalEncryptor") {
+            void setPassword(final String p) { e.setPassword(p); }
+            void setAlgorithm(final String a) { e.setAlgorithm(a); }
+            void setKeyObtentionIterations(final int i) { e.setKeyObtentionIterations(i); }
+            void setConfig(final PBEConfig c) { e.setConfig(c); }
+            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
+            void setProfile(final String p) { e.setProfile(p); }
+            void initialize() { e.initialize(); }
+            Object message() { return new BigDecimal("-1234567890.0987654321"); }
+            Object encrypt(final Object m) { return e.encrypt((BigDecimal) m); }
+            Object decrypt(final Object m) { return e.decrypt((BigDecimal) m); }
+        };
+    }
+
+
+    protected static Target[] standards() {
+        return new Target[] {
+                standardByte(), standardString(), standardBigInteger(), standardBigDecimal()
+        };
+    }
+
+
+    protected static Target[] pooled() {
+        return new Target[] {
+                pooledByte(), pooledString(), pooledBigInteger(), pooledBigDecimal()
+        };
+    }
+
+
     /**
-     * Encrypts and decrypts with the target, checks the round trip and
+     * Encrypts and decrypts with the subject, checks the round trip and
      * returns the encrypted message.
      */
-    protected static Object assertRoundTrip(final Target target) {
+    protected static Object assertRoundTrip(final Subject target) {
         final Object message = target.message();
         final Object encrypted = target.encrypt(message);
         assertTrue(target.toString(), target.sameMessage(message, target.decrypt(encrypted)));

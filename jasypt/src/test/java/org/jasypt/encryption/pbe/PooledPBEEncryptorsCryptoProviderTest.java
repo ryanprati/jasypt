@@ -19,11 +19,7 @@
  */
 package org.jasypt.encryption.pbe;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-
 import org.jasypt.crypto.CryptoPolicy;
-import org.jasypt.crypto.CryptoProvider;
 import org.jasypt.crypto.RecordingCryptoProvider;
 
 
@@ -35,87 +31,6 @@ import org.jasypt.crypto.RecordingCryptoProvider;
  */
 public class PooledPBEEncryptorsCryptoProviderTest
         extends PBEEncryptorDelegationTestSupport {
-
-    private static final int POOL_SIZE = 4;
-
-
-    private static Target pooledByte() {
-        final PooledPBEByteEncryptor e = new PooledPBEByteEncryptor();
-        e.setPoolSize(POOL_SIZE);
-        return new Target("PooledPBEByteEncryptor") {
-            void setPassword(final String p) { e.setPassword(p); }
-            void setAlgorithm(final String a) { e.setAlgorithm(a); }
-            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
-            void setProfile(final String p) { e.setProfile(p); }
-            void initialize() { e.initialize(); }
-            Object message() { return "A byte message".getBytes(); }
-            Object encrypt(final Object m) { return e.encrypt((byte[]) m); }
-            Object decrypt(final Object m) { return e.decrypt((byte[]) m); }
-        };
-    }
-
-
-    private static Target pooledString() {
-        final PooledPBEStringEncryptor e = new PooledPBEStringEncryptor();
-        e.setPoolSize(POOL_SIZE);
-        return new Target("PooledPBEStringEncryptor") {
-            void setPassword(final String p) { e.setPassword(p); }
-            void setAlgorithm(final String a) { e.setAlgorithm(a); }
-            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
-            void setProfile(final String p) { e.setProfile(p); }
-            void initialize() { e.initialize(); }
-            Object message() { return "A string message"; }
-            Object encrypt(final Object m) { return e.encrypt((String) m); }
-            Object decrypt(final Object m) { return e.decrypt((String) m); }
-        };
-    }
-
-
-    private static Target pooledBigInteger() {
-        final PooledPBEBigIntegerEncryptor e = new PooledPBEBigIntegerEncryptor();
-        e.setPoolSize(POOL_SIZE);
-        return new Target("PooledPBEBigIntegerEncryptor") {
-            void setPassword(final String p) { e.setPassword(p); }
-            void setAlgorithm(final String a) { e.setAlgorithm(a); }
-            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
-            void setProfile(final String p) { e.setProfile(p); }
-            void initialize() { e.initialize(); }
-            Object message() { return new BigInteger("-12345678901234567890"); }
-            Object encrypt(final Object m) { return e.encrypt((BigInteger) m); }
-            Object decrypt(final Object m) { return e.decrypt((BigInteger) m); }
-        };
-    }
-
-
-    private static Target pooledBigDecimal() {
-        final PooledPBEBigDecimalEncryptor e = new PooledPBEBigDecimalEncryptor();
-        e.setPoolSize(POOL_SIZE);
-        return new Target("PooledPBEBigDecimalEncryptor") {
-            void setPassword(final String p) { e.setPassword(p); }
-            void setAlgorithm(final String a) { e.setAlgorithm(a); }
-            void setCryptoProvider(final CryptoProvider c) { e.setCryptoProvider(c); }
-            void setProfile(final String p) { e.setProfile(p); }
-            void initialize() { e.initialize(); }
-            Object message() { return new BigDecimal("-1234567890.0987654321"); }
-            Object encrypt(final Object m) { return e.encrypt((BigDecimal) m); }
-            Object decrypt(final Object m) { return e.decrypt((BigDecimal) m); }
-        };
-    }
-
-
-    private static Target[] pooled() {
-        return new Target[] {
-                pooledByte(), pooledString(), pooledBigInteger(), pooledBigDecimal()
-        };
-    }
-
-
-    private static Target[] standards() {
-        return new Target[] {
-                standardByte(), standardString(), standardBigInteger(), standardBigDecimal()
-        };
-    }
-
 
     public void testEveryPoolMemberUsesCryptoProviderAndProfile() throws Exception {
         final Target[] targets = pooled();
