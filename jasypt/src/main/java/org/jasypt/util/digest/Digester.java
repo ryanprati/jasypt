@@ -21,6 +21,7 @@ package org.jasypt.util.digest;
 
 import java.security.Provider;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardByteDigester;
 
 /**
@@ -38,13 +39,25 @@ import org.jasypt.digest.StandardByteDigester;
  * </p>
  * <p>
  * This class internally holds a {@link StandardByteDigester} 
- * configured this way:
+ * configured by the {@link CryptoPolicy} profile <tt>digest.plain</tt>
+ * ({@link CryptoPolicy#PROFILE_DIGEST_PLAIN}), whose built-in values are the
+ * ones this class has always used:
  * <ul>
  *   <li>Algorithm: <tt>MD5</tt> by default, but configurable.</li>
  *   <li>Provider: Default JVM security provider, but configurable.</li> 
  *   <li>Salt size: <tt>0 bytes</tt>, no salt used.</li>
  *   <li>Iterations: <tt>1</tt>, hash function will not be iterated.</li>
  * </ul>
+ * </p>
+ * <p>
+ * These defaults can be overridden with the system properties
+ * <tt>jasypt.crypto.digest.plain.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.digest.plain.algorithm</tt>), the environment variables
+ * <tt>JASYPT_CRYPTO_DIGEST_PLAIN_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}); they are
+ * resolved when the first digest is created. An algorithm, provider or
+ * provider name given to a constructor or setter always wins over the
+ * profile.
  * </p>
  * <p>
  * This class is <i>thread-safe</i>
@@ -60,30 +73,35 @@ public final class Digester {
     
     /**
      * MD5 will be the default algorithm to be used if none is specified.
+     * Since 1.9.4 this is the built-in default of profile
+     * <tt>digest.plain</tt> ({@link CryptoPolicy#PROFILE_DIGEST_PLAIN}).
      */
     public static final String DEFAULT_ALGORITHM = "MD5";
 
-    // The hash function will be applied only once
+    // The hash function will be applied only once. Since 1.9.4 this is the
+    // built-in iteration count of profile digest.plain, which configures the
+    // digester (kept as the reference value of that profile, and checked
+    // against it by CryptoPolicyBuiltInProfilesTest).
     private static final int ITERATIONS = 1;
-    
-    // No salt will be used
+
+    // No salt will be used. Since 1.9.4 this is the built-in salt size of
+    // profile digest.plain (see ITERATIONS).
     private static final int SALT_SIZE_BYTES = 0;
-    
+
     // The internal digester used
     private final StandardByteDigester digester;
     
     
     /**
      * Creates a new instance of <tt>Digester</tt>. It will use
-     * the default algorithm unless one is specified with 
-     * {@link #setAlgorithm(String)}. 
+     * the default algorithm (the algorithm of profile <tt>digest.plain</tt>)
+     * unless one is specified with {@link #setAlgorithm(String)}. 
      *
      */
     public Digester() {
         super();
         this.digester = new StandardByteDigester();
-        this.digester.setIterations(ITERATIONS);
-        this.digester.setSaltSizeBytes(SALT_SIZE_BYTES);
+        this.digester.setProfile(CryptoPolicy.PROFILE_DIGEST_PLAIN);
     }
     
     /**
@@ -95,8 +113,7 @@ public final class Digester {
     public Digester(final String algorithm) {
         super();
         this.digester = new StandardByteDigester();
-        this.digester.setIterations(ITERATIONS);
-        this.digester.setSaltSizeBytes(SALT_SIZE_BYTES);
+        this.digester.setProfile(CryptoPolicy.PROFILE_DIGEST_PLAIN);
         this.digester.setAlgorithm(algorithm);
     }
 
@@ -112,8 +129,7 @@ public final class Digester {
     public Digester(final String algorithm, final String providerName) {
         super();
         this.digester = new StandardByteDigester();
-        this.digester.setIterations(ITERATIONS);
-        this.digester.setSaltSizeBytes(SALT_SIZE_BYTES);
+        this.digester.setProfile(CryptoPolicy.PROFILE_DIGEST_PLAIN);
         this.digester.setAlgorithm(algorithm);
         this.digester.setProviderName(providerName);
     }
@@ -130,8 +146,7 @@ public final class Digester {
     public Digester(final String algorithm, final Provider provider) {
         super();
         this.digester = new StandardByteDigester();
-        this.digester.setIterations(ITERATIONS);
-        this.digester.setSaltSizeBytes(SALT_SIZE_BYTES);
+        this.digester.setProfile(CryptoPolicy.PROFILE_DIGEST_PLAIN);
         this.digester.setAlgorithm(algorithm);
         this.digester.setProvider(provider);
     }

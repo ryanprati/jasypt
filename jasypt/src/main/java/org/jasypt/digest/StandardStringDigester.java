@@ -23,6 +23,12 @@ import java.security.Provider;
 
 import org.jasypt.commons.CommonUtils;
 import org.jasypt.contrib.org.apache.commons.codec_1_3.binary.Base64;
+import org.jasypt.crypto.AlgorithmProfile;
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.ProviderRef;
+import org.jasypt.digest.config.CryptoProviderAwareDigesterConfig;
 import org.jasypt.digest.config.DigesterConfig;
 import org.jasypt.digest.config.StringDigesterConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
@@ -52,7 +58,8 @@ import org.jasypt.salt.SaltGenerator;
  * <br/><b><u>Configuration</u></b>
  * </p>
  * <p>
- * The algorithm, provider, salt size, iterations and salt generator can take values 
+ * The algorithm, provider, salt size, iterations, salt generator, crypto
+ * provider and String output type can take values 
  * in any of these ways:
  * <ul>
  *   <li>Using its default values.</li>
@@ -64,11 +71,24 @@ import org.jasypt.salt.SaltGenerator;
  * And the actual values to be used for initialization will be established
  * by applying the following priorities:
  * <ol>
- *   <li>First, the default values are considered.</li>
+ *   <li>First, the default values are considered.
+ *       Since 1.9.4, the defaults for algorithm, iterations, salt size and
+ *       String output type come from a {@link CryptoPolicy} profile,
+ *       resolved when the digester is initialized: <tt>digest.default</tt>
+ *       unless another <tt>digest.*</tt> or <tt>password.*</tt> profile is
+ *       selected with {@link #setProfile(String)} (see
+ *       {@link StandardByteDigester} for the lookup order of the profile
+ *       values). If the profile defines no <tt>outputType</tt> (as
+ *       <tt>digest.plain</tt>), the String output type defaults to
+ *       {@link #DEFAULT_STRING_OUTPUT_TYPE}. The default crypto provider
+ *       is {@link CryptoProviders#getDefault()}.</li>
  *   <li>Then, if a <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
  *       object has been set with
  *       <tt>setConfig</tt>, the non-null values returned by its
- *       <tt>getX</tt> methods override the default values.</li>
+ *       <tt>getX</tt> methods override the default values (the crypto
+ *       provider is only taken from configs implementing
+ *       {@link CryptoProviderAwareDigesterConfig}, and the String output type
+ *       only from {@link StringDigesterConfig} configs).</li>
  *   <li>Finally, if the corresponding <tt>setX</tt> method has been called
  *       on the digester itself for any of the configuration parameters, the 
  *       values set by these calls override all of the above.</li>
@@ -230,6 +250,15 @@ public final class StandardStringDigester implements StringDigester {
      * <p>
      * Default type of String output. Set to <b>BASE64</b>. 
      * </p> 
+     * <p>
+     * Since 1.9.4 this is the built-in default of the profile's
+     * <tt>outputType</tt> (key <tt>outputType</tt> of profile
+     * <tt>digest.default</tt>, or of the profile selected with
+     * {@link #setProfile(String)}); the effective default is resolved through
+     * {@link CryptoPolicy} at initialization time. This constant is used
+     * directly only when the profile defines no <tt>outputType</tt> (for
+     * example <tt>digest.plain</tt>).
+     * </p>
      */
     public static final String DEFAULT_STRING_OUTPUT_TYPE = 
         CommonUtils.STRING_OUTPUT_TYPE_BASE64;
@@ -567,6 +596,75 @@ public final class StandardStringDigester implements StringDigester {
     public synchronized void setUseLenientSaltSizeCheck(final boolean useLenientSaltSizeCheck) {
         this.byteDigester.setUseLenientSaltSizeCheck(useLenientSaltSizeCheck);
     }
+
+
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used for obtaining the
+     * <tt>MessageDigest</tt>. The security provider / provider name set on
+     * this digester (if any) are passed to it as a {@link ProviderRef}.
+     * </p>
+     * <p>
+     * A crypto provider set with this method overrides the one returned by
+     * a {@link CryptoProviderAwareDigesterConfig} config object, which in
+     * turn overrides the default one ({@link CryptoProviders#getDefault()}).
+     * Setting <tt>null</tt> removes the explicit setting, so that the
+     * config's crypto provider (if any) or else the default one is used.
+     * </p>
+     * <p>
+     * If an explicit (or config) crypto provider is in effect, the default
+     * {@link org.jasypt.salt.RandomSaltGenerator} created by this digester
+     * (when no salt generator is configured) also obtains its
+     * <tt>SecureRandom</tt> from it. Salt generators supplied by the user
+     * are never modified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        to remove the explicit setting.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.byteDigester.setCryptoProvider(cryptoProvider);
+    }
+
+
+    /**
+     * <p>
+     * Sets the name of the {@link CryptoPolicy} profile providing the default
+     * values (algorithm, iterations, salt size, String output type and
+     * legacy algorithms) for this digester. It must be the name of an
+     * existing profile starting with <tt>digest.</tt> or <tt>password.</tt>
+     * (for example {@link CryptoPolicy#PROFILE_PASSWORD_STRONG}).
+     * </p>
+     * <p>
+     * The profile is the lowest-precedence layer only: values specified
+     * with a <tt>setX</tt> method or by a
+     * {@link org.jasypt.digest.config.DigesterConfig} object (for the
+     * String output type, a {@link StringDigesterConfig} object) still win.
+     * If the profile defines no <tt>outputType</tt>, the String output type
+     * defaults to {@link #DEFAULT_STRING_OUTPUT_TYPE}. The profile values are
+     * resolved when the digester is initialized.
+     * </p>
+     * <p>
+     * Default: {@link CryptoPolicy#PROFILE_DIGEST_DEFAULT}.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param profileName the name of the <tt>digest.*</tt> or
+     *        <tt>password.*</tt> profile.
+     * @throws IllegalArgumentException if the name is empty, does not
+     *         correspond to an existing profile, or does not start with
+     *         <tt>digest.</tt> or <tt>password.</tt>.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setProfile(final String profileName) {
+        this.byteDigester.setProfile(profileName);
+    }
     
     
     /**
@@ -616,6 +714,12 @@ public final class StandardStringDigester implements StringDigester {
      * </ul>
      * <p>
      * If not set, null will be returned.
+     * </p>
+     * <p>
+     * Since 1.9.4, if neither this method nor a {@link StringDigesterConfig}
+     * set the output type, the <tt>outputType</tt> of the
+     * {@link CryptoPolicy} profile is used (or
+     * {@link #DEFAULT_STRING_OUTPUT_TYPE} if the profile defines none).
      * </p>
      *
      * @since 1.3
@@ -749,7 +853,13 @@ public final class StandardStringDigester implements StringDigester {
      * These values are decided by applying the following priorities:
      * </p>
      * <ol>
-     *   <li>First, the default values are considered.</li>
+     *   <li>First, the default values are considered.
+     *       Since 1.9.4, the defaults for algorithm, iterations, salt size
+     *       and String output type are those of the {@link CryptoPolicy}
+     *       profile (<tt>digest.default</tt> unless changed with
+     *       {@link #setProfile(String)}), resolved once at this point
+     *       ({@link #DEFAULT_STRING_OUTPUT_TYPE} if the profile defines no
+     *       <tt>outputType</tt>).</li>
      *   <li>Then, if a 
      *       <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> object 
      *       has been set with
@@ -775,45 +885,86 @@ public final class StandardStringDigester implements StringDigester {
         
         // Double-check to avoid synchronization issues
         if (!this.isInitialized()) {
-
+            
             /*
-             * If a StringDigesterConfig object has been set, we need to 
-             * consider the values it returns (if, for each value, the
-             * corresponding "setX" method has not been called).
+             * The byte digester's monitor is held from the resolution of the
+             * profile until the byte digester is initialized, so that its
+             * configuration (profile name) cannot change in between. Lock
+             * order is always this -> byteDigester (the byte digester never
+             * locks this object).
              */
-            if (this.stringDigesterConfig != null) {
-                
-                final Boolean configUnicodeNormalizationIgnored = 
-                    this.stringDigesterConfig.isUnicodeNormalizationIgnored();
-                final String configStringOutputType = 
-                    this.stringDigesterConfig.getStringOutputType();
-                final String configPrefix = 
-                    this.stringDigesterConfig.getPrefix();
-                final String configSuffix =
-                    this.stringDigesterConfig.getSuffix();
-
-                this.unicodeNormalizationIgnored = 
-                    ((this.unicodeNormalizationIgnoredSet) || (configUnicodeNormalizationIgnored == null))?
-                            this.unicodeNormalizationIgnored : configUnicodeNormalizationIgnored.booleanValue();
-                this.stringOutputType = 
-                    ((this.stringOutputTypeSet) || (configStringOutputType == null))?
-                            this.stringOutputType : configStringOutputType;
-                this.prefix =
-                    ((this.prefixSet) || (configPrefix == null))?
-                            this.prefix : configPrefix;
-                this.suffix =
-                    ((this.suffixSet) || (configSuffix == null))?
-                            this.suffix : configSuffix;
-                
+            synchronized (this.byteDigester) {
+                if (!this.isInitialized()) {
+                    initialize(this.byteDigester.resolveProfile());
+                }
             }
-            
-            this.stringOutputTypeBase64 =
-                (CommonUtils.STRING_OUTPUT_TYPE_BASE64.
-                    equalsIgnoreCase(this.stringOutputType));
-            
-            this.byteDigester.initialize();
-        
+
         }
+
+    }
+
+
+    /*
+     * Initializes this digester with the profile resolved (once) by the byte
+     * digester. Every String-specific field (in particular
+     * stringOutputTypeBase64, read without synchronization by digest() and
+     * matches()) is set BEFORE the byte digester is initialized with the same
+     * profile, because the byte digester's initialized flag is what
+     * isInitialized() returns: once it is true, this digester is fully
+     * configured.
+     */
+    private void initialize(final AlgorithmProfile profile) {
+        
+        String configStringOutputType = null;
+
+        /*
+         * If a StringDigesterConfig object has been set, we need to 
+         * consider the values it returns (if, for each value, the
+         * corresponding "setX" method has not been called).
+         */
+        if (this.stringDigesterConfig != null) {
+            
+            final Boolean configUnicodeNormalizationIgnored = 
+                this.stringDigesterConfig.isUnicodeNormalizationIgnored();
+            configStringOutputType = 
+                this.stringDigesterConfig.getStringOutputType();
+            final String configPrefix = 
+                this.stringDigesterConfig.getPrefix();
+            final String configSuffix =
+                this.stringDigesterConfig.getSuffix();
+
+            this.unicodeNormalizationIgnored = 
+                ((this.unicodeNormalizationIgnoredSet) || (configUnicodeNormalizationIgnored == null))?
+                        this.unicodeNormalizationIgnored : configUnicodeNormalizationIgnored.booleanValue();
+            this.stringOutputType = 
+                ((this.stringOutputTypeSet) || (configStringOutputType == null))?
+                        this.stringOutputType : configStringOutputType;
+            this.prefix =
+                ((this.prefixSet) || (configPrefix == null))?
+                        this.prefix : configPrefix;
+            this.suffix =
+                ((this.suffixSet) || (configSuffix == null))?
+                        this.suffix : configSuffix;
+            
+        }
+        
+        /*
+         * Profile output type for whatever was not set by setStringOutputType
+         * or by the config object (built-in DEFAULT_STRING_OUTPUT_TYPE if
+         * the profile defines none, e.g. digest.plain).
+         */
+        if (!this.stringOutputTypeSet && configStringOutputType == null) {
+            this.stringOutputType = 
+                (profile.getOutputType() != null)?
+                        CommonUtils.getStandardStringOutputType(profile.getOutputType()) :
+                        DEFAULT_STRING_OUTPUT_TYPE;
+        }
+        
+        this.stringOutputTypeBase64 =
+            (CommonUtils.STRING_OUTPUT_TYPE_BASE64.
+                equalsIgnoreCase(this.stringOutputType));
+        
+        this.byteDigester.initialize(profile);
 
     }
     

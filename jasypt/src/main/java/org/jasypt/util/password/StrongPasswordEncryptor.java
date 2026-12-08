@@ -19,6 +19,7 @@
  */
 package org.jasypt.util.password;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardStringDigester;
 
 /**
@@ -28,12 +29,27 @@ import org.jasypt.digest.StandardStringDigester;
  * </p>
  * <p>
  * This class internally holds a {@link StandardStringDigester} 
- * configured this way:
+ * configured by the {@link CryptoPolicy} profile <tt>password.strong</tt>
+ * ({@link CryptoPolicy#PROFILE_PASSWORD_STRONG}), whose built-in values are the
+ * ones this class has always used:
  * <ul>
  *   <li>Algorithm: <tt>SHA-256</tt>.</li>
  *   <li>Salt size: <tt>16 bytes</tt>.</li>
  *   <li>Iterations: <tt>100000</tt>.</li>
+ *   <li>Output type: <tt>base64</tt>.</li>
  * </ul>
+ * </p>
+ * <p>
+ * These values can be overridden with the system properties
+ * <tt>jasypt.crypto.password.strong.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.password.strong.iterations</tt> or
+ * <tt>jasypt.crypto.password.strong.outputType</tt>), the environment variables
+ * <tt>JASYPT_CRYPTO_PASSWORD_STRONG_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}). The
+ * profile is resolved once, when the instance is created. Its
+ * <tt>legacy</tt> key also applies: {@link #checkPassword(String, String)}
+ * falls back to the legacy configurations (see {@link StandardStringDigester}).
+ * Without overrides the digests are the same as in previous versions.
  * </p>
  * <p>
  * The required steps to use it are:
@@ -66,9 +82,7 @@ public final class StrongPasswordEncryptor implements PasswordEncryptor {
     public StrongPasswordEncryptor() {
         super();
         this.digester = new StandardStringDigester();
-        this.digester.setAlgorithm("SHA-256");
-        this.digester.setIterations(100000);
-        this.digester.setSaltSizeBytes(16);
+        this.digester.setProfile(CryptoPolicy.PROFILE_PASSWORD_STRONG);
         this.digester.initialize();
     }
     

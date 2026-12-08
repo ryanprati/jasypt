@@ -19,6 +19,7 @@
  */
 package org.jasypt.util.password;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardStringDigester;
 
 /**
@@ -27,12 +28,27 @@ import org.jasypt.digest.StandardStringDigester;
  * </p>
  * <p>
  * This class internally holds a {@link StandardStringDigester} 
- * configured this way:
+ * configured by the {@link CryptoPolicy} profile <tt>password.basic</tt>
+ * ({@link CryptoPolicy#PROFILE_PASSWORD_BASIC}), whose built-in values are the
+ * ones this class has always used:
  * <ul>
  *   <li>Algorithm: <tt>MD5</tt>.</li>
  *   <li>Salt size: <tt>8 bytes</tt>.</li>
  *   <li>Iterations: <tt>1000</tt>.</li>
+ *   <li>Output type: <tt>base64</tt>.</li>
  * </ul>
+ * </p>
+ * <p>
+ * These values can be overridden with the system properties
+ * <tt>jasypt.crypto.password.basic.&lt;key&gt;</tt> (for example
+ * <tt>jasypt.crypto.password.basic.iterations</tt> or
+ * <tt>jasypt.crypto.password.basic.outputType</tt>), the environment variables
+ * <tt>JASYPT_CRYPTO_PASSWORD_BASIC_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file (see {@link CryptoPolicy}). The
+ * profile is resolved once, when the instance is created. Its
+ * <tt>legacy</tt> key also applies: {@link #checkPassword(String, String)}
+ * falls back to the legacy configurations (see {@link StandardStringDigester}).
+ * Without overrides the digests are the same as in previous versions.
  * </p>
  * <p>
  * The required steps to use it are:
@@ -65,6 +81,7 @@ public final class BasicPasswordEncryptor implements PasswordEncryptor {
     public BasicPasswordEncryptor() {
         super();
         this.digester = new StandardStringDigester();
+        this.digester.setProfile(CryptoPolicy.PROFILE_PASSWORD_BASIC);
         this.digester.initialize();
     }
     

@@ -33,6 +33,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.jasypt.exceptions.EncryptionInitializationException;
 
@@ -63,6 +65,18 @@ import org.jasypt.exceptions.EncryptionInitializationException;
  * the <tt>random.*</tt> profiles only use
  * {@value #KEY_SECURE_RANDOM_ALGORITHM}. Fields of keys that do not apply
  * keep the neutral values documented in {@link AlgorithmProfile}.
+ * </p>
+ * <p>
+ * <b>Salt generation is governed by the <tt>random.salt</tt> profile.</b>
+ * The <tt>random.salt</tt> profile's {@value #KEY_SECURE_RANDOM_ALGORITHM}
+ * is the single authoritative source for the <tt>SecureRandom</tt> algorithm
+ * of the default salt generators, for digesters and password encryptors as
+ * well as for PBE encryptors. The {@value #KEY_SECURE_RANDOM_ALGORITHM} key
+ * of the <tt>digest.*</tt> and <tt>password.*</tt> profiles is accepted and
+ * validated, but it is not used to generate salts. When it is configured,
+ * a warning is logged (<tt>java.util.logging</tt> logger
+ * <tt>org.jasypt.crypto.CryptoPolicy</tt>, once per policy instance, profile,
+ * source and value) pointing to <tt>random.salt</tt> instead.
  * </p>
  *
  * <h3>Precedence</h3>
@@ -605,11 +619,16 @@ public final class CryptoPolicy {
     private static final Object LOCK = new Object();
     private static volatile CryptoPolicy defaultInstance = null;
 
+    private static final Logger LOGGER = Logger.getLogger(CryptoPolicy.class.getName());
+
 
 
     private final PropertySource systemProperties;
     private final PropertySource environment;
     private final PropertySource configFile;
+
+    // Ignored-key warnings already logged by this instance (see warnIgnoredSecureRandomAlgorithm)
+    private final Set<String> loggedWarnings = Collections.synchronizedSet(new HashSet<String>());
 
 
 
@@ -982,6 +1001,38 @@ public final class CryptoPolicy {
 
 
 
+    private static boolean isDigestOrPasswordProfile(final String profileName) {
+        return profileName.startsWith("digest.") || profileName.startsWith("password.");
+    }
+
+
+    /*
+     * random.salt is the single authoritative source for salt generation
+     * (same choice as the PBE encryptors), so the secureRandomAlgorithm key of
+     * a digest/password profile is validated but not used: make that visible.
+     * Logged once per instance, profile, source and value, as profiles are
+     * resolved every time a digester is initialized.
+     */
+    private void warnIgnoredSecureRandomAlgorithm(final String profileName,
+            final ConfiguredValue configured, final String value) {
+        if (!LOGGER.isLoggable(Level.WARNING)) {
+            return;
+        }
+        final String dedupKey = profileName + '\u0000' + configured.origin + '\u0000' + value;
+        if (!this.loggedWarnings.add(dedupKey)) {
+            return;
+        }
+        LOGGER.warning(
+                "Key \"" + KEY_SECURE_RANDOM_ALGORITHM + "\" of crypto policy profile \"" +
+                profileName + "\" is set to \"" + value + "\" (from " + configured.origin +
+                ") but is not used to generate salts: the SecureRandom algorithm of the " +
+                "default salt generator comes from the \"" + PROFILE_RANDOM_SALT +
+                "\" profile (" + toSystemPropertyName(PROFILE_RANDOM_SALT, KEY_SECURE_RANDOM_ALGORITHM) +
+                "), which is authoritative for salt generation. Configure that key instead.");
+    }
+
+
+
     /**
      * <p>
      * Resolves the specified profile, applying the configured values (see the
@@ -1048,7 +1099,11 @@ public final class CryptoPolicy {
             } else if (KEY_IV_SIZE_BYTES.equals(key)) {
                 builder.ivSizeBytes(parseInt(profileName, key, configured, 0));
             } else if (KEY_SECURE_RANDOM_ALGORITHM.equals(key)) {
-                builder.secureRandomAlgorithm(parseName(profileName, key, configured));
+                final String value = parseName(profileName, key, configured);
+                builder.secureRandomAlgorithm(value);
+                if (isDigestOrPasswordProfile(profileName)) {
+                    warnIgnoredSecureRandomAlgorithm(profileName, configured, value);
+                }
             } else if (KEY_LEGACY.equals(key)) {
                 try {
                     builder.legacyAlgorithms(parseLegacy(configured.value));
