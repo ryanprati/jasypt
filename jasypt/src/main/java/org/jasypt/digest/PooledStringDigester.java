@@ -22,6 +22,11 @@ package org.jasypt.digest;
 import java.security.Provider;
 
 import org.jasypt.commons.CommonUtils;
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.ProviderRef;
+import org.jasypt.digest.config.CryptoProviderAwareDigesterConfig;
 import org.jasypt.digest.config.DigesterConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
 import org.jasypt.salt.SaltGenerator;
@@ -38,6 +43,14 @@ import org.jasypt.salt.SaltGenerator;
  * <p>
  * Configuration of this class is equivalent to that of
  * {@link StandardStringDigester}.
+ * </p>
+ * <p>
+ * Since 1.9.4, the crypto provider ({@link #setCryptoProvider(CryptoProvider)})
+ * and the {@link CryptoPolicy} profile ({@link #setProfile(String)}) are
+ * applied to the first digester of the pool, which resolves them (and the
+ * profile's default values and legacy algorithms) when the pool is
+ * initialized; every other digester of the pool is a clone of it and uses
+ * the same resolved crypto provider, profile and legacy algorithms.
  * </p>
  * <p>
  * This class is <i>thread-safe</i>.
@@ -341,6 +354,87 @@ public class PooledStringDigester implements StringDigester {
      */
     public synchronized void setUseLenientSaltSizeCheck(final boolean useLenientSaltSizeCheck) {
         this.firstDigester.setUseLenientSaltSizeCheck(useLenientSaltSizeCheck);
+    }
+
+
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used for obtaining the
+     * <tt>MessageDigest</tt> of every digester in the pool. The security
+     * provider / provider name set on this digester (if any) are passed to
+     * it as a {@link ProviderRef}.
+     * </p>
+     * <p>
+     * A crypto provider set with this method overrides the one returned by
+     * a {@link CryptoProviderAwareDigesterConfig} config object, which in
+     * turn overrides the default one ({@link CryptoProviders#getDefault()}).
+     * Setting <tt>null</tt> removes the explicit setting, so that the
+     * config's crypto provider (if any) or else the default one is used.
+     * The crypto provider is resolved once, by the first digester of the
+     * pool, and all the other digesters of the pool use the same one.
+     * </p>
+     * <p>
+     * If an explicit (or config) crypto provider is in effect, the default
+     * {@link org.jasypt.salt.RandomSaltGenerator} created by this digester
+     * (when no salt generator is configured) also obtains its
+     * <tt>SecureRandom</tt> from it. Salt generators supplied by the user
+     * are never modified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        to remove the explicit setting.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.firstDigester.setCryptoProvider(cryptoProvider);
+    }
+
+
+    /**
+     * <p>
+     * Sets the name of the {@link CryptoPolicy} profile providing the default
+     * values (algorithm, iterations, salt size, String output type and
+     * legacy algorithms) for this digester. It must be the name of an existing profile
+     * starting with <tt>digest.</tt> or <tt>password.</tt> (for example
+     * {@link CryptoPolicy#PROFILE_PASSWORD_STRONG}). Every digester in the
+     * pool uses the values resolved (once, by the first digester of the
+     * pool) from this profile.
+     * </p>
+     * <p>
+     * The profile is the lowest-precedence layer only: values specified
+     * with a <tt>setX</tt> method or by a
+     * {@link org.jasypt.digest.config.DigesterConfig} object (for the
+     * String output type, a
+     * {@link org.jasypt.digest.config.StringDigesterConfig} object) still
+     * win. If the profile defines no <tt>outputType</tt>, the String output
+     * type defaults to {@link StandardStringDigester#DEFAULT_STRING_OUTPUT_TYPE}.
+     * The profile values are resolved when the digester is initialized.
+     * </p>
+     * <p>
+     * Default: {@link CryptoPolicy#PROFILE_DIGEST_DEFAULT}.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param profileName the name of the <tt>digest.*</tt> or
+     *        <tt>password.*</tt> profile.
+     * @throws IllegalArgumentException if the name is empty, does not
+     *         correspond to an existing profile, or does not start with
+     *         <tt>digest.</tt> or <tt>password.</tt>.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setProfile(final String profileName) {
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.firstDigester.setProfile(profileName);
     }
     
     
