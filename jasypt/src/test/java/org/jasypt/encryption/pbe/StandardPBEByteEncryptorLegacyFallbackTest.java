@@ -20,11 +20,6 @@
 package org.jasypt.encryption.pbe;
 
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Iterator;
-import java.util.Map;
-
-import junit.framework.TestCase;
 
 import org.jasypt.commons.CommonUtils;
 import org.jasypt.contrib.org.apache.commons.codec_1_3.binary.Base64;
@@ -45,9 +40,8 @@ import org.jasypt.salt.StringFixedSaltGenerator;
  * always passes or always fails.
  * </p>
  */
-public class StandardPBEByteEncryptorLegacyFallbackTest extends TestCase {
+public class StandardPBEByteEncryptorLegacyFallbackTest extends PBEEncryptorDelegationTestSupport {
 
-    private static final String PASSWORD = "A password";
     private static final String SALT = "abcdefgh";
     private static final byte[] MESSAGE = "This is a test message".getBytes();
 
@@ -65,34 +59,12 @@ public class StandardPBEByteEncryptorLegacyFallbackTest extends TestCase {
         CryptoProviders.SYSTEM_PROPERTY_PROVIDER
     };
 
-    private final Map<String,String> savedSysprops = new HashMap<String,String>();
-
 
     protected void setUp() throws Exception {
         super.setUp();
         for (int i = 0; i < SYSPROPS.length; i++) {
-            this.savedSysprops.put(SYSPROPS[i], System.getProperty(SYSPROPS[i]));
-            System.clearProperty(SYSPROPS[i]);
+            setSystemProperty(SYSPROPS[i], null);
         }
-        CryptoProviders.reset();
-        CryptoPolicy.reset();
-    }
-
-
-    protected void tearDown() throws Exception {
-        final Iterator<Map.Entry<String,String>> iter = this.savedSysprops.entrySet().iterator();
-        while (iter.hasNext()) {
-            final Map.Entry<String,String> entry = iter.next();
-            if (entry.getValue() == null) {
-                System.clearProperty(entry.getKey());
-            } else {
-                System.setProperty(entry.getKey(), entry.getValue());
-            }
-        }
-        this.savedSysprops.clear();
-        CryptoProviders.reset();
-        CryptoPolicy.reset();
-        super.tearDown();
     }
 
 
