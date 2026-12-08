@@ -22,6 +22,7 @@ package org.jasypt.crypto;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.NoSuchProviderException;
+import java.security.Provider;
 import java.security.SecureRandom;
 import java.security.spec.AlgorithmParameterSpec;
 import java.util.ArrayList;
@@ -65,12 +66,22 @@ public class RecordingCryptoProvider implements CryptoProvider {
         private final String method;
         private final String algorithm;
         private final ProviderRef providerRef;
+        private volatile String servedBy = null;
 
         public Call(final String method, final String algorithm, final ProviderRef providerRef) {
             super();
             this.method = method;
             this.algorithm = algorithm;
             this.providerRef = providerRef;
+        }
+
+        /*
+         * Calls are recorded before delegating (so refused requests are
+         * recorded too); the serving provider is set once the delegate
+         * has returned.
+         */
+        void servedBy(final Provider provider) {
+            this.servedBy = provider.getName();
         }
 
         public String getMethod() {
@@ -83,6 +94,15 @@ public class RecordingCryptoProvider implements CryptoProvider {
          */
         public String getAlgorithm() {
             return this.algorithm;
+        }
+
+        /**
+         * @return the name of the JCA provider of the returned Cipher /
+         *         SecretKeyFactory / MessageDigest / SecureRandom, or null
+         *         (other methods, or the request failed).
+         */
+        public String getServedBy() {
+            return this.servedBy;
         }
 
         public String toString() {
@@ -107,8 +127,10 @@ public class RecordingCryptoProvider implements CryptoProvider {
     }
 
 
-    private void record(final String method, final String algorithm, final ProviderRef providerRef) {
-        this.calls.add(new Call(method, algorithm, providerRef));
+    private Call record(final String method, final String algorithm, final ProviderRef providerRef) {
+        final Call call = new Call(method, algorithm, providerRef);
+        this.calls.add(call);
+        return call;
     }
 
 
@@ -159,29 +181,37 @@ public class RecordingCryptoProvider implements CryptoProvider {
     public Cipher getCipher(final String algorithm, final ProviderRef provider)
             throws NoSuchAlgorithmException, NoSuchPaddingException,
                    NoSuchProviderException {
-        record(GET_CIPHER, algorithm, provider);
-        return this.delegate.getCipher(algorithm, provider);
+        final Call call = record(GET_CIPHER, algorithm, provider);
+        final Cipher cipher = this.delegate.getCipher(algorithm, provider);
+        call.servedBy(cipher.getProvider());
+        return cipher;
     }
 
 
     public SecretKeyFactory getSecretKeyFactory(final String algorithm, final ProviderRef provider)
             throws NoSuchAlgorithmException, NoSuchProviderException {
-        record(GET_SECRET_KEY_FACTORY, algorithm, provider);
-        return this.delegate.getSecretKeyFactory(algorithm, provider);
+        final Call call = record(GET_SECRET_KEY_FACTORY, algorithm, provider);
+        final SecretKeyFactory factory = this.delegate.getSecretKeyFactory(algorithm, provider);
+        call.servedBy(factory.getProvider());
+        return factory;
     }
 
 
     public MessageDigest getMessageDigest(final String algorithm, final ProviderRef provider)
             throws NoSuchAlgorithmException, NoSuchProviderException {
-        record(GET_MESSAGE_DIGEST, algorithm, provider);
-        return this.delegate.getMessageDigest(algorithm, provider);
+        final Call call = record(GET_MESSAGE_DIGEST, algorithm, provider);
+        final MessageDigest digest = this.delegate.getMessageDigest(algorithm, provider);
+        call.servedBy(digest.getProvider());
+        return digest;
     }
 
 
     public SecureRandom getSecureRandom(final String algorithm)
             throws NoSuchAlgorithmException {
-        record(GET_SECURE_RANDOM, algorithm, null);
-        return this.delegate.getSecureRandom(algorithm);
+        final Call call = record(GET_SECURE_RANDOM, algorithm, null);
+        final SecureRandom random = this.delegate.getSecureRandom(algorithm);
+        call.servedBy(random.getProvider());
+        return random;
     }
 
 
