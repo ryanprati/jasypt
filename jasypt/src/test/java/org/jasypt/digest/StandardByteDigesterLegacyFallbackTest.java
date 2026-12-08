@@ -88,9 +88,8 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         assertTrue(after.matches(MESSAGE, newDigest));
 
         // A wrong message against an old digest: the primary failed (length
-        // mismatch) and the legacy entry did not match, so the primary's
-        // exception is thrown, exactly as without the legacy list.
-        assertMatchesFails(after, WRONG_MESSAGE, oldDigest);
+        // mismatch) but the legacy entry returned a definite false, so false.
+        assertFalse(after.matches(WRONG_MESSAGE, oldDigest));
         // A wrong message against a new digest: the primary returned false
         // (the legacy entry's length failure is swallowed), so false.
         assertFalse(after.matches(WRONG_MESSAGE, newDigest));
@@ -113,13 +112,13 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         rotate("MD5:1");
         final StandardByteDigester withIterations = new StandardByteDigester();
         assertTrue(withIterations.matches(MESSAGE, oldDigest));
-        assertMatchesFails(withIterations, WRONG_MESSAGE, oldDigest);
+        assertFalse(withIterations.matches(WRONG_MESSAGE, oldDigest));
 
         // Without explicit iterations the entry uses the primary's (1000),
-        // which does not match a single-iteration digest.
+        // which does not match a single-iteration digest (definite false).
         setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, "MD5");
         final StandardByteDigester inheritedIterations = new StandardByteDigester();
-        assertMatchesFails(inheritedIterations, MESSAGE, oldDigest);
+        assertFalse(inheritedIterations.matches(MESSAGE, oldDigest));
 
         // Entries are tried in order until one matches
         setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, "SHA-1,MD5,MD5:1");
@@ -134,9 +133,36 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         rotate("NON-EXISTING-ALGORITHM,MD5");
         final StandardByteDigester digester = new StandardByteDigester();
         assertTrue(digester.matches(MESSAGE, oldDigest));
-        assertMatchesFails(digester, WRONG_MESSAGE, oldDigest);
+        // The unknown algorithm failed (not a false), MD5 returned false
+        assertFalse(digester.matches(WRONG_MESSAGE, oldDigest));
         final byte[] newDigest = digester.digest(MESSAGE);
         assertFalse(digester.matches(WRONG_MESSAGE, newDigest));
+    }
+
+
+    /*
+     * The primary's exception is re-thrown, even with a legacy list, only
+     * when every configuration failed: a digest whose length fits no
+     * configuration, or legacy entries that cannot be initialized.
+     */
+    public void testPrimaryExceptionRethrownWhenEveryConfigurationFails() throws Exception {
+        rotate("MD5,SHA-1:1");
+        final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
+        final StandardByteDigester digester = new StandardByteDigester();
+        digester.setCryptoProvider(recorder);
+        // 8 + 16 (MD5), 8 + 20 (SHA-1), 8 + 32 (SHA-256) bytes: 5 fits none
+        assertMatchesFails(digester, MESSAGE, new byte[5]);
+        assertMatchesFails(digester, WRONG_MESSAGE, new byte[SALT_SIZE + 64]);
+        // Every legacy entry was really tried
+        assertEquals(3, recorder.countCalls(RecordingCryptoProvider.GET_MESSAGE_DIGEST));
+
+        // Legacy entries that cannot even be initialized count as failures
+        final byte[] oldDigest = explicitDigester("MD5", 1000, 8).digest(MESSAGE);
+        rotate("NON-EXISTING-ALGORITHM");
+        final StandardByteDigester unusable = new StandardByteDigester();
+        assertMatchesFails(unusable, MESSAGE, oldDigest);
+        assertMatchesFails(unusable, WRONG_MESSAGE, oldDigest);
+        assertFalse(unusable.matches(WRONG_MESSAGE, unusable.digest(MESSAGE)));
     }
 
 
@@ -240,12 +266,8 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         rotate("MD5");
         final StandardStringDigester digester = new StandardStringDigester();
         assertTrue(digester.matches("A string message", oldDigest));
-        try {
-            digester.matches("Another string message", oldDigest);
-            fail();
-        } catch (final EncryptionOperationNotPossibleException e) {
-            // expected: the primary's failure
-        }
+        // The primary failed, the legacy entry returned false
+        assertFalse(digester.matches("Another string message", oldDigest));
         final String newDigest = digester.digest("A string message");
         assertTrue(digester.matches("A string message", newDigest));
         assertFalse(digester.matches("Another string message", newDigest));

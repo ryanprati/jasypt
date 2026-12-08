@@ -363,13 +363,9 @@ public class StandardStringDigesterCryptoProviderTest extends DigesterPolicyTest
         assertEquals("SHA-256", recorder.getCalls(RecordingCryptoProvider.GET_MESSAGE_DIGEST).get(0).getAlgorithm());
         assertEquals("MD5", recorder.getCalls(RecordingCryptoProvider.GET_MESSAGE_DIGEST).get(1).getAlgorithm());
 
-        // Wrong message against an old digest: the primary's exception
-        try {
-            after.matches(WRONG_MESSAGE_STRING, oldDigest);
-            fail();
-        } catch (final EncryptionOperationNotPossibleException e) {
-            // expected
-        }
+        // Wrong message against an old digest: the primary fails (length
+        // mismatch), the legacy entry returns false, so false
+        assertFalse(after.matches(WRONG_MESSAGE_STRING, oldDigest));
         // The prefix is still required
         try {
             after.matches(MESSAGE_STRING, oldDigest.substring(PREFIX.length()));

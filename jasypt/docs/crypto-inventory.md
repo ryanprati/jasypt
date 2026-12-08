@@ -38,9 +38,9 @@ Abbreviations: `core/...` = `jasypt/src/main/java/org/jasypt/...`;
 | 2 | `SPBE:723-767` | Key derivation (`PBEKeySpec` l.723, `SecretKeyFactory.getInstance` l.733/747/761) and `Cipher.getInstance` x2 in 3 branches: `Provider` object (l.740-742), provider name (l.754-756), default (l.765-766) | configurable | JCA (SunJCE by default) | - | depends on config | `CryptoProvider.getSecretKeyFactory(alg, ProviderRef.from(provider, providerName))` (`SPBE:983`) and `CryptoProvider.getCipher(...)` x2 (l.988, l.990), on the provider from `setCryptoProvider` > `CryptoProviderAwarePBEConfig.getCryptoProvider()` > `CryptoProviders.getDefault()`; exception translation unchanged |
 | 3 | `SPBE:802`, `:960`, `:1147`, `:1175-1188` [^3] | `PBEParameterSpec` with fixed salt (l.802) or per-message salt via `buildPBEParameterSpec` (l.960 encrypt, l.1147 decrypt); `IvParameterSpec` passed through the reflective Java 8 constructor (l.1181-1183), fallback without IV (l.1188) | - | JCA | iterations from config | - | `CryptoProvider.createPBEParameterSpec(salt, iterations, null)` for the fixed salt (`SPBE:1024`) and `createPBEParameterSpec(salt, iterations, iv)` per message (l.1239 encrypt, l.1483 decrypt); the reflective IV path now lives in `JcaCryptoProvider` |
 | 4 | `SPBE:806-808`, `:945`, `:963-965`, `:1139-1153` | `Cipher.init`/`doFinal` for encrypt and decrypt; output = salt + [iv] + ciphertext | - | JCA | - | - | unchanged JCA `Cipher.init`/`doFinal` on the ciphers obtained in row 2 (`SPBE:1030-1032`, `:1243-1245`, `:1464`, `:1487-1490`); byte layout unchanged. `decrypt()` tries the `legacy` entries of the profile only after the primary attempt fails (`SPBE:1339`, see "Legacy decryption fallback") |
-| 5 | `SBD:173-181` (constants), `:777` (default `RandomSaltGenerator`) | Digest defaults | `MD5` | - | 1000 it, 8 B salt | **MD5** | `digest.default` profile (or the `digest.*`/`password.*` profile named by `setProfile`, `SBD:751`), resolved once at the start of `initialize()` (`SBD:989`, `resolveProfile()` l.1003): `algorithm`, `iterations` and `saltSizeBytes` only where neither a setter nor a `DigesterConfig` value is present (l.1110-1119), and `legacy` (l.1120-1122). `StandardStringDigester` takes its default output type from the same resolved profile (`outputType`, `core/digest/StandardStringDigester.java:958-959`; `digest.plain` has none -> `base64`). Default `RandomSaltGenerator` (`SBD:1150-1152`) via `random.salt` -> `CryptoProvider.getSecureRandom` on the instance/config crypto provider, or on `CryptoProviders.getDefault()`. The public `DEFAULT_*` constants (l.238-252) stay as the built-in values of `digest.default` |
-| 6 | `SBD:802-814` [^6] | `MessageDigest.getInstance` in 3 branches (provider object l.804, provider name l.809, default l.813) | configurable | JCA | - | - | `CryptoProvider.getMessageDigest(alg, ProviderRef.from(provider, providerName))` (`SBD:1179-1181`), on the provider from `setCryptoProvider` (l.713) > `CryptoProviderAwareDigesterConfig.getCryptoProvider()` (l.1131-1137) > `CryptoProviders.getDefault()` (l.1139); `NoSuchAlgorithmException`/`NoSuchProviderException` -> `EncryptionInitializationException` unchanged. `StandardStringDigester` (l.629, l.665) and the Pooled digesters (`core/digest/PooledByteDigester.java:387,424`, `core/digest/PooledStringDigester.java:391,433`) pass `setCryptoProvider`/`setProfile` on; every pool member gets the resolved provider, profile and legacy list |
-| 7 | `SBD:942-978` | Iterated salted hashing (salt+msg or msg+salt, then rehash N-1 times) | - | JCA | - | - | unchanged iterated salted hashing on the `MessageDigest` obtained in row 6 (`SBD:1311-1350`, rehash loop l.1345-1348); byte layout unchanged. `digest()` always uses the primary configuration. `matches()` (`SBD:1417-1462`) tries the profile's `legacy` entries, in order, only after the primary configuration returns `false` or throws `EncryptionOperationNotPossibleException` (l.1430-1460; internal legacy digesters created lazily by `getLegacyDigesters()`, l.855), see "Digest legacy matching fallback" |
+| 5 | `SBD:173-181` (constants), `:777` (default `RandomSaltGenerator`) | Digest defaults | `MD5` | - | 1000 it, 8 B salt | **MD5** | `digest.default` profile (or the `digest.*`/`password.*` profile named by `setProfile`, `SBD:755`), resolved once at the start of `initialize()` (`SBD:993`, `resolveProfile()` l.1007): `algorithm`, `iterations` and `saltSizeBytes` only where neither a setter nor a `DigesterConfig` value is present (l.1114-1123), and `legacy` (l.1124-1126). `StandardStringDigester` takes its default output type from the same resolved profile (`outputType`, `core/digest/StandardStringDigester.java:958-959`; `digest.plain` has none -> `base64`). Default `RandomSaltGenerator` (`SBD:1154-1156`) via `random.salt` -> `CryptoProvider.getSecureRandom` on the instance/config crypto provider, or on `CryptoProviders.getDefault()`. The public `DEFAULT_*` constants (l.242-256) stay as the built-in values of `digest.default` |
+| 6 | `SBD:802-814` [^6] | `MessageDigest.getInstance` in 3 branches (provider object l.804, provider name l.809, default l.813) | configurable | JCA | - | - | `CryptoProvider.getMessageDigest(alg, ProviderRef.from(provider, providerName))` (`SBD:1183-1185`), on the provider from `setCryptoProvider` (l.717) > `CryptoProviderAwareDigesterConfig.getCryptoProvider()` (l.1135-1141) > `CryptoProviders.getDefault()` (l.1143); `NoSuchAlgorithmException`/`NoSuchProviderException` -> `EncryptionInitializationException` unchanged. `StandardStringDigester` (l.629, l.665) and the Pooled digesters (`core/digest/PooledByteDigester.java:387,424`, `core/digest/PooledStringDigester.java:391,433`) pass `setCryptoProvider`/`setProfile` on; every pool member gets the resolved provider, profile and legacy list |
+| 7 | `SBD:942-978` | Iterated salted hashing (salt+msg or msg+salt, then rehash N-1 times) | - | JCA | - | - | unchanged iterated salted hashing on the `MessageDigest` obtained in row 6 (`SBD:1315-1354`, rehash loop l.1349-1352); byte layout unchanged. `digest()` always uses the primary configuration. `matches()` (`SBD:1424-1475`) tries the profile's `legacy` entries, in order, only after the primary configuration returns `false` or throws `EncryptionOperationNotPossibleException` (l.1437-1473; internal legacy digesters created lazily by `getLegacyDigesters()`, l.859), see "Digest legacy matching fallback" |
 | 8 | `core/salt/RandomSaltGenerator.java:52,76` (`nextBytes` l.92) | RNG for salts | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG (deprecated choice)** | `random.salt` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
 | 9 | `core/iv/RandomIvGenerator.java:51,72` (`nextBytes` l.88) | RNG for IVs | `SHA1PRNG` | JCA `SecureRandom` | - | **SHA1PRNG** | `random.iv` profile (`secureRandomAlgorithm`, no-arg constructor only; an explicit constructor argument wins) -> `CryptoProvider.getSecureRandom` on `CryptoProviders.getDefault()` (or the provider given to `setCryptoProvider`) |
 | 10 | `core/salt/ZeroSaltGenerator.java`, `core/salt/FixedStringSaltGenerator.java`, `core/salt/StringFixedSaltGenerator.java`, `core/salt/ByteArrayFixedSaltGenerator.java`, `core/salt/FixedByteArraySaltGenerator.java`; `core/iv/StringFixedIvGenerator.java`, `core/iv/ByteArrayFixedIvGenerator.java`, `core/iv/NoIvGenerator.java` | Zero or fixed salts/IVs (user-supplied) | - | - | - | **Weak if used** | n/a (pending review) |
@@ -180,14 +180,17 @@ algorithm be rotated without orphaning stored digests and password hashes.
   salt position flags, lenient salt size check, provider settings and
   `CryptoProvider` of the primary. An entry without `:iterations` uses the
   primary's iteration count.
-- The first entry that matches makes the result `true`. Failures of legacy
-  entries, including initialization failures such as an unknown algorithm, are
-  ignored. If nothing matches, the primary's exception is re-thrown if it threw
-  one, otherwise `false` is returned. So when a stored hash does not have the
-  primary configuration's length (for example an MD5 hash after rotating to
-  SHA-256), a wrong password makes `matches()`/`checkPassword()` throw
-  `EncryptionOperationNotPossibleException` rather than return `false`, exactly
-  as a digester with only the primary configuration would.
+- The first entry that matches makes the result `true`. If nothing matches:
+  - the result is `false` as soon as any configuration (primary or legacy)
+    returned a definite `false`. A wrong password checked against a hash that
+    only a legacy configuration can parse (for example an MD5 hash after
+    rotating to SHA-256, which the SHA-256 primary rejects for its length) is
+    therefore rejected with `false`, not with an exception;
+  - the primary's `EncryptionOperationNotPossibleException` is re-thrown only
+    if every configuration failed: the primary threw, and every legacy entry
+    threw too or could not be initialized (for example an unknown algorithm;
+    an initialization failure counts as a failure, not as `false`). This
+    happens for a stored value whose length fits no configuration.
 - `StandardStringDigester` (and so every util password encryptor) gets the
   fallback because it delegates to its `StandardByteDigester`. Pooled digesters
   fall back too, because every pool member receives the resolved legacy list.
@@ -310,9 +313,13 @@ Digest and password profiles (`StandardStringDigester.DEFAULT_STRING_OUTPUT_TYPE
 | `password.rfc2307.ssha` | `SHA-1` | 1 | 8 | `SHA1PRNG` | `base64` | Row 18: `RFC2307SSHAPasswordEncryptor`, prefix `{SSHA}`, inverted salt positions, lenient salt size check |
 
 The `password.rfc2307.*` profiles are **format-bound**. The LDAP `{MD5}`, `{SMD5}`,
-`{SHA}` and `{SSHA}` prefixes promise a specific algorithm and a single iteration,
-so policy overrides of `algorithm`/`iterations` must be rejected or are documented
-as breaking the prefix contract (spec Design Decision 3).
+`{SHA}` and `{SSHA}` prefixes promise a specific algorithm, a single iteration, a
+specific salt size and Base64 output, so a policy override of `algorithm`,
+`iterations`, `saltSizeBytes` or `outputType` that differs from the built-in value
+is rejected: `CryptoPolicy.get()` throws `EncryptionInitializationException`, and
+the RFC2307 encryptors fail on their first `encryptPassword()`/`checkPassword()`.
+Only the `CryptoProvider` is swappable and the `legacy` list is allowed (see
+"Format-bound profiles").
 
 Random profiles:
 

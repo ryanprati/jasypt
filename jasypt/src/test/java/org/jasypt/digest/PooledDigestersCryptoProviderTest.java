@@ -29,7 +29,6 @@ import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.digest.config.SimpleDigesterConfig;
 import org.jasypt.digest.config.SimpleStringDigesterConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
-import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 
 /**
@@ -283,12 +282,9 @@ public class PooledDigestersCryptoProviderTest extends DigesterPolicyTestSupport
         for (int i = 0; i < POOL_SIZE; i++) {
             // digest() uses the primary SHA-256 configuration (8 + 32 bytes)
             assertEquals(40, byteDigester.digest(MESSAGE).length);
-            try {
-                byteDigester.matches("This is another message".getBytes(), oldDigest);
-                fail();
-            } catch (final EncryptionOperationNotPossibleException e) {
-                // expected: the primary's failure
-            }
+            // The primary fails (length mismatch), the legacy entry
+            // returns false, so false
+            assertFalse(byteDigester.matches("This is another message".getBytes(), oldDigest));
         }
 
         setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, "MD5");

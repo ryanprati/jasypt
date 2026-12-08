@@ -111,11 +111,15 @@ import org.jasypt.salt.SaltGenerator;
  * position and salt size check flags, security provider and crypto provider
  * (and the entry's iteration count, or the primary one if the entry has
  * none). The first legacy entry that matches makes the result
- * <tt>true</tt>; failures of legacy entries (including initialization
- * failures, such as an unknown algorithm) are ignored. If nothing matches,
- * the exception raised by the primary configuration is thrown, if it raised
- * one, or else <tt>false</tt> is returned. <tt>digest(...)</tt> always uses
- * the primary configuration. With an empty list no legacy digester is ever
+ * <tt>true</tt>. If nothing matches, the result is <tt>false</tt> as soon
+ * as any configuration (primary or legacy) returned a definite
+ * <tt>false</tt>, so a wrong message is rejected with <tt>false</tt> even
+ * when the digest was produced with a legacy configuration whose digest
+ * length the primary one cannot parse. Only if every configuration failed
+ * (the primary threw an {@link EncryptionOperationNotPossibleException} and
+ * every legacy entry threw one too, or could not be initialized, for
+ * example because of an unknown algorithm) is the primary's exception
+ * re-thrown. <tt>digest(...)</tt> always uses the primary configuration. With an empty list no legacy digester is ever
  * created and the behaviour (results and exceptions) is unchanged.
  * </p>
  * <p>
@@ -1398,9 +1402,12 @@ public final class StandardByteDigester implements ByteDigester {
      * Since 1.9.4, if the profile defines <tt>legacy</tt> algorithms and the
      * primary configuration does not match (or fails), each legacy
      * algorithm is tried in order (see the class documentation, including
-     * the cost of a non-matching message). If none matches, the exception
-     * raised by the primary configuration is thrown, or <tt>false</tt> is
-     * returned if it raised none.
+     * the cost of a non-matching message). If none matches, <tt>false</tt>
+     * is returned if any configuration (primary or legacy) returned
+     * <tt>false</tt>; the exception raised by the primary configuration is
+     * thrown only if every configuration failed (legacy initialization
+     * failures count as failures). With an empty legacy list, results and
+     * exceptions are those of the primary configuration alone.
      * </p>
      * 
      * @param message the message to be compared to the digest.
@@ -1440,24 +1447,30 @@ public final class StandardByteDigester implements ByteDigester {
             primaryException = e;
         }
         
+        // A definite "false" from any configuration (primary or legacy)
+        // makes the final result false; the primary's exception is only
+        // re-thrown if every configuration failed.
+        boolean definiteFalse = (primaryException == null);
+        
         final StandardByteDigester[] legacy = getLegacyDigesters();
         for (int i = 0; i < legacy.length; i++) {
             try {
                 if (legacy[i].matches(message, digest)) {
                     return true;
                 }
+                definiteFalse = true;
             } catch (final EncryptionOperationNotPossibleException ignored) {
-                // Try the next legacy algorithm
+                // Failed: try the next legacy algorithm
             } catch (final EncryptionInitializationException ignored) {
-                // Try the next legacy algorithm
+                // Failed: try the next legacy algorithm
             }
         }
         
-        // No legacy algorithm matched: behave exactly as the primary did.
-        if (primaryException != null) {
-            throw primaryException;
+        if (definiteFalse) {
+            return false;
         }
-        return false;
+        // Every configuration failed: behave exactly as the primary did.
+        throw primaryException;
         
     }
     

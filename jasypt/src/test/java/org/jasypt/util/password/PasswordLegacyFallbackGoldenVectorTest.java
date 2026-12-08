@@ -50,11 +50,13 @@ import org.jasypt.golden.GoldenVectorIO;
  *       iterations) still verifies the golden
  *       {@link StrongPasswordEncryptor} hashes.</li>
  * </ul>
- * The wrong password of every golden vector is rejected exactly as by a
+ * With a legacy list, the wrong password of every golden vector is
+ * rejected with exactly <tt>false</tt> (the legacy entry returns a definite
+ * <tt>false</tt>, even though the primary configuration cannot parse the
+ * stored hash). Without one, golden hashes are rejected exactly as by a
  * digester with only the primary (rotated) configuration: <tt>false</tt>, or
  * the primary's <tt>EncryptionOperationNotPossibleException</tt> when the
- * stored hash does not have the primary's digest length, since the
- * fallback re-throws the primary's exception when no legacy entry matches.
+ * stored hash does not have the primary's digest length.
  * System properties are restored and the policy reset in tearDown (see
  * {@link DigesterPolicyTestSupport}).
  */
@@ -78,6 +80,7 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
     private static final String[] EMPTY_LEGACY_VALUES = { null, "", " , " };
 
     private static final String VERIFIED = "result: true";
+    private static final String NOT_VERIFIED = "result: false";
 
 
     protected void setUp() throws Exception {
@@ -122,13 +125,13 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
 
     /**
      * A password encryptor with only the specified (primary) configuration:
-     * an explicit String digester (no legacy list) with its own JCA crypto
-     * provider, so that it never consults the global default.
+     * an explicit Base64 String digester (no legacy list) with its own JCA
+     * crypto provider, so that it never consults the global default.
      */
     private static PasswordEncryptor primaryOnly(final String algorithm, final int iterations,
-            final int saltSizeBytes, final String outputType) {
+            final int saltSizeBytes) {
         final StandardStringDigester digester =
-            explicitStringDigester(algorithm, iterations, saltSizeBytes, outputType);
+            explicitStringDigester(algorithm, iterations, saltSizeBytes, BASE64);
         digester.setCryptoProvider(new JcaCryptoProvider());
         return new PasswordEncryptor() {
             public String encryptPassword(final String password) {
@@ -141,30 +144,15 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
     }
 
 
-    private static PasswordEncryptor primaryOnly(final String algorithm, final int iterations,
-            final int saltSizeBytes) {
-        return primaryOnly(algorithm, iterations, saltSizeBytes, BASE64);
-    }
-
-
     /**
-     * Checks the rotated encryptor against every golden vector of the class
-     * (or variant):
-     * <ul>
-     *   <li>if <tt>storedVerifies</tt>, the stored password verifies;
-     *       otherwise it is rejected exactly as (same result or same
-     *       exception) by the primary-only reference;</li>
-     *   <li>the wrong password is always rejected exactly as by the
-     *       primary-only reference. When the primary configuration cannot
-     *       even parse the stored hash (another digest length) this is the
-     *       primary's <tt>EncryptionOperationNotPossibleException</tt>, which
-     *       the legacy fallback re-throws when no legacy entry matches;
-     *       otherwise it is <tt>false</tt>.</li>
-     * </ul>
+     * Checks an encryptor whose profile has a (non-empty) legacy list
+     * against every golden vector of the class (or variant): the stored
+     * password verifies if <tt>storedVerifies</tt> and returns exactly
+     * <tt>false</tt> otherwise; the wrong password always returns exactly
+     * <tt>false</tt>, never an exception.
      */
-    private static void assertGoldenOutcomes(final String label, final String className,
-            final PasswordEncryptor rotated, final PasswordEncryptor primaryOnly,
-            final boolean storedVerifies) throws Exception {
+    private static void assertGoldenOutcomesWithLegacy(final String label, final String className,
+            final PasswordEncryptor rotated, final boolean storedVerifies) throws Exception {
         final Iterator<Map<String,String>> iter =
             goldenVectors("util-random.tsv", "class", className).iterator();
         while (iter.hasNext()) {
@@ -173,12 +161,30 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
             final String hash = GoldenVectorIO.get(vector, "ciphertext");
             final String stored = GoldenVectorIO.textFromB64(GoldenVectorIO.get(vector, "plaintextB64"));
             final String wrong = GoldenVectorIO.textFromB64(GoldenVectorIO.get(vector, "wrongB64"));
-            if (storedVerifies) {
-                assertEquals(id, VERIFIED, outcome(rotated, stored, hash));
-            } else {
-                assertRejectedAsPrimaryOnly(id, rotated, primaryOnly, stored, hash);
-            }
-            assertRejectedAsPrimaryOnly(id + " (wrong password)", rotated, primaryOnly, wrong, hash);
+            assertEquals(id, (storedVerifies ? VERIFIED : NOT_VERIFIED), outcome(rotated, stored, hash));
+            assertEquals(id + " (wrong password)", NOT_VERIFIED, outcome(rotated, wrong, hash));
+        }
+    }
+
+
+    /**
+     * Checks an encryptor whose profile has no legacy list against every
+     * golden vector of the class (or variant): the stored and the wrong
+     * password are rejected exactly as (same result or same exception) by
+     * the primary-only reference.
+     */
+    private static void assertGoldenRejectedAsPrimaryOnly(final String label, final String className,
+            final PasswordEncryptor rotated, final PasswordEncryptor primaryOnly) throws Exception {
+        final Iterator<Map<String,String>> iter =
+            goldenVectors("util-random.tsv", "class", className).iterator();
+        while (iter.hasNext()) {
+            final Map<String,String> vector = iter.next();
+            final String id = label + " " + GoldenVectorIO.get(vector, "id");
+            final String hash = GoldenVectorIO.get(vector, "ciphertext");
+            assertRejectedAsPrimaryOnly(id, rotated, primaryOnly,
+                    GoldenVectorIO.textFromB64(GoldenVectorIO.get(vector, "plaintextB64")), hash);
+            assertRejectedAsPrimaryOnly(id + " (wrong password)", rotated, primaryOnly,
+                    GoldenVectorIO.textFromB64(GoldenVectorIO.get(vector, "wrongB64")), hash);
         }
     }
 
@@ -214,8 +220,7 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
         rotate(CryptoPolicy.PROFILE_PASSWORD_BASIC, "SHA-256", "MD5");
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         CryptoProviders.setDefault(recorder);
-        assertGoldenOutcomes("rotated", BASIC, new BasicPasswordEncryptor(),
-                primaryOnly("SHA-256", 1000, 8), true);
+        assertGoldenOutcomesWithLegacy("rotated", BASIC, new BasicPasswordEncryptor(), true);
         // Primary on SHA-256, (lazily created) fallback on MD5
         assertDigestAlgorithms(BASIC, recorder, new String[] { "SHA-256", "MD5" });
     }
@@ -247,8 +252,8 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
             final String label = "legacy [" + EMPTY_LEGACY_VALUES[e] + "]";
             final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
             CryptoProviders.setDefault(recorder);
-            assertGoldenOutcomes(label, BASIC, new BasicPasswordEncryptor(),
-                    primaryOnly("SHA-256", 1000, 8), false);
+            assertGoldenRejectedAsPrimaryOnly(label, BASIC, new BasicPasswordEncryptor(),
+                    primaryOnly("SHA-256", 1000, 8));
             // No legacy digester was created
             assertDigestAlgorithms(label, recorder, new String[] { "SHA-256" });
             CryptoProviders.reset();
@@ -265,16 +270,9 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
      */
     public void testRotatedConfigurableStillVerifiesGoldenHashes() throws Exception {
         rotate(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE, "SHA-256", "MD5");
-        final PasswordEncryptor[] primaryOnly = {
-            primaryOnly("SHA-256", 1000, 8),
-            primaryOnly("SHA-1", 1000, 8),
-            primaryOnly("SHA-256", 1, 0),
-            primaryOnly("SHA-256", 1000, 8, "hexadecimal")
-        };
         for (int v = 0; v < CONFIGURABLE_VARIANTS.length; v++) {
-            assertGoldenOutcomes("rotated", CONFIGURABLE_VARIANTS[v],
-                    GoldenVectorFactory.passwordEncryptor(CONFIGURABLE_VARIANTS[v]),
-                    primaryOnly[v], true);
+            assertGoldenOutcomesWithLegacy("rotated", CONFIGURABLE_VARIANTS[v],
+                    GoldenVectorFactory.passwordEncryptor(CONFIGURABLE_VARIANTS[v]), true);
         }
     }
 
@@ -306,12 +304,12 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
         for (int e = 0; e < EMPTY_LEGACY_VALUES.length; e++) {
             rotate(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE, "SHA-256", EMPTY_LEGACY_VALUES[e]);
             final String label = "legacy [" + EMPTY_LEGACY_VALUES[e] + "]";
-            assertGoldenOutcomes(label, CONFIGURABLE,
+            assertGoldenRejectedAsPrimaryOnly(label, CONFIGURABLE,
                     GoldenVectorFactory.passwordEncryptor(CONFIGURABLE),
-                    primaryOnly("SHA-256", 1000, 8), false);
-            assertGoldenOutcomes(label, PLAIN_DIGEST_VARIANT,
+                    primaryOnly("SHA-256", 1000, 8));
+            assertGoldenRejectedAsPrimaryOnly(label, PLAIN_DIGEST_VARIANT,
                     GoldenVectorFactory.passwordEncryptor(PLAIN_DIGEST_VARIANT),
-                    primaryOnly("SHA-256", 1, 0), false);
+                    primaryOnly("SHA-256", 1, 0));
         }
     }
 
@@ -326,7 +324,7 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         CryptoProviders.setDefault(recorder);
         final StrongPasswordEncryptor encryptor = new StrongPasswordEncryptor();
-        assertGoldenOutcomes("rotated", STRONG, encryptor, primaryOnly("SHA-512", 1000, 16), true);
+        assertGoldenOutcomesWithLegacy("rotated", STRONG, encryptor, true);
         assertDigestAlgorithms(STRONG, recorder, new String[] { "SHA-512", "SHA-256" });
 
         final String hash = encryptor.encryptPassword(PASSWORD);
@@ -343,14 +341,14 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
     /*
      * The legacy entry's explicit iterations are what make the golden
      * hashes verify: without them the entry uses the primary's 1000
-     * iterations and the golden hashes are rejected as by a primary-only
-     * digester.
+     * iterations, so it returns a definite false for the stored password
+     * too (the SHA-512 primary cannot parse the hash, but there is a legacy
+     * answer, so no exception).
      */
     public void testStrongLegacyEntryWithoutIterationsRejectsGoldenHashes() throws Exception {
         rotate(CryptoPolicy.PROFILE_PASSWORD_STRONG, "SHA-512", "SHA-256");
         setProfileProperty(CryptoPolicy.PROFILE_PASSWORD_STRONG, CryptoPolicy.KEY_ITERATIONS, "1000");
-        assertGoldenOutcomes("legacy SHA-256", STRONG, new StrongPasswordEncryptor(),
-                primaryOnly("SHA-512", 1000, 16), false);
+        assertGoldenOutcomesWithLegacy("legacy SHA-256", STRONG, new StrongPasswordEncryptor(), false);
     }
 
 }
