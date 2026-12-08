@@ -23,6 +23,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.NoSuchProviderException;
 import java.security.Provider;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import org.jasypt.commons.CommonUtils;
 import org.jasypt.crypto.AlgorithmProfile;
@@ -94,6 +97,35 @@ import org.jasypt.salt.SaltGenerator;
  *       on the digester itself for any of the configuration parameters, the 
  *       values set by these calls override all of the above.</li>
  * </ol>
+ * </p>
+ * <p>
+ * <br/><b><u>Legacy matching fallback</u></b>
+ * </p>
+ * <p>
+ * Since 1.9.4, the profile's <tt>legacy</tt> key (a comma-separated list of
+ * <tt>algorithm[:iterations]</tt> entries, empty by default) allows
+ * algorithm rotation: <tt>matches(...)</tt> first tries the primary
+ * configuration and, only if it does not match (returns <tt>false</tt> or
+ * fails with an {@link EncryptionOperationNotPossibleException}), tries each
+ * legacy entry in order, with the same salt size, salt generator, salt
+ * position and salt size check flags, security provider and crypto provider
+ * (and the entry's iteration count, or the primary one if the entry has
+ * none). The first legacy entry that matches makes the result
+ * <tt>true</tt>; failures of legacy entries (including initialization
+ * failures, such as an unknown algorithm) are ignored. If nothing matches,
+ * the exception raised by the primary configuration is thrown, if it raised
+ * one, or else <tt>false</tt> is returned. <tt>digest(...)</tt> always uses
+ * the primary configuration. With an empty list no legacy digester is ever
+ * created and the behaviour (results and exceptions) is unchanged.
+ * </p>
+ * <p>
+ * Cost: legacy entries are tried sequentially, so a message that does not
+ * match (for example, a wrong password) runs the full iterated hash of the
+ * primary configuration <i>and of every legacy configuration</i> (for
+ * example 100000 iterations each). No heuristic (such as the digest length)
+ * is used to pick a candidate configuration, as that could leak timing
+ * information. The internal legacy digesters are created lazily, the first
+ * time a fallback is needed.
  * </p>
  * <p>
  * Since 1.9.4, the <tt>MessageDigest</tt> is obtained through the
@@ -253,6 +285,15 @@ public final class StandardByteDigester implements ByteDigester {
     // with setCryptoProvider() or resolved in initialize() (config, then
     // CryptoProviders.getDefault()).
     private CryptoProvider cryptoProvider = null;
+    // Legacy algorithms tried by matches() when the primary configuration
+    // does not match (profile 'legacy' key), resolved in initialize() unless
+    // set with setLegacyAlgorithms().
+    private List<AlgorithmProfile.LegacyAlgorithm> legacyAlgorithms = null;
+    private boolean legacyAlgorithmsSet = false;
+    // One digester per legacy algorithm, created lazily (on the first
+    // fallback) by getLegacyDigesters(). Never created if the legacy list
+    // is empty.
+    private volatile StandardByteDigester[] legacyDigesters = null;
     
     
     /*
@@ -723,6 +764,25 @@ public final class StandardByteDigester implements ByteDigester {
 
 
     /*
+     * Sets the legacy algorithms explicitly instead of resolving them from
+     * the profile. Used for clones (which get the list resolved by the
+     * original digester) and for the internal legacy digesters themselves
+     * (which get an empty list, so that there is no recursion).
+     */
+    synchronized void setLegacyAlgorithms(
+            final List<AlgorithmProfile.LegacyAlgorithm> legacyAlgorithms) {
+        CommonUtils.validateNotNull(legacyAlgorithms, "Legacy algorithms cannot be set null");
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.legacyAlgorithms = 
+            Collections.unmodifiableList(
+                    new ArrayList<AlgorithmProfile.LegacyAlgorithm>(legacyAlgorithms));
+        this.legacyAlgorithmsSet = true;
+    }
+
+
+    /*
      * Returns the profile resolved by initialize() (null if the digester
      * has not been initialized yet). Used by StandardStringDigester, which
      * must not resolve the policy a second time.
@@ -758,8 +818,8 @@ public final class StandardByteDigester implements ByteDigester {
      * Copies onto 'target' every configuration property that must match this
      * (already initialized) digester: algorithm, iterations, salt size, salt
      * generator, security provider, salt position and salt size check flags,
-     * profile and crypto provider. Used for clones; callers override what
-     * differs.
+     * profile, crypto provider and legacy algorithms. Used for clones and
+     * legacy digesters; callers override what differs.
      */
     private void copyConfigurationTo(final StandardByteDigester target) {
         if (CommonUtils.isNotEmpty(this.algorithm)) {
@@ -781,6 +841,65 @@ public final class StandardByteDigester implements ByteDigester {
         target.setUseLenientSaltSizeCheck(this.useLenientSaltSizeCheck);
         target.setProfile(this.profileName);
         target.setCryptoProvider(this.cryptoProvider);
+        target.setLegacyAlgorithms(this.legacyAlgorithms);
+    }
+
+
+    /*
+     * Returns the legacy digesters (one per legacy algorithm, uninitialized
+     * until their first use), creating them on the first call. Must only be
+     * called once this digester is initialized and its legacy list is not
+     * empty. Thread-safe: double-checked locking on a volatile field.
+     */
+    private StandardByteDigester[] getLegacyDigesters() {
+        StandardByteDigester[] digesters = this.legacyDigesters;
+        if (digesters == null) {
+            synchronized (this) {
+                digesters = this.legacyDigesters;
+                if (digesters == null) {
+                    digesters = createLegacyDigesters();
+                    this.legacyDigesters = digesters;
+                }
+            }
+        }
+        return digesters;
+    }
+
+
+    /*
+     * Creates one uninitialized digester per legacy algorithm, sharing the
+     * configuration of this (initialized) one except for the algorithm, the
+     * iterations (the entry's, or this digester's if the entry has none) and
+     * the legacy list (empty).
+     */
+    private StandardByteDigester[] createLegacyDigesters() {
+        
+        final List<AlgorithmProfile.LegacyAlgorithm> noLegacyAlgorithms = 
+            Collections.emptyList();
+        
+        final StandardByteDigester[] digesters = 
+            new StandardByteDigester[this.legacyAlgorithms.size()];
+        
+        for (int i = 0; i < digesters.length; i++) {
+            
+            final AlgorithmProfile.LegacyAlgorithm legacyAlgorithm = 
+                this.legacyAlgorithms.get(i);
+            
+            final StandardByteDigester digester = new StandardByteDigester();
+            copyConfigurationTo(digester);
+            digester.setAlgorithm(legacyAlgorithm.getAlgorithm());
+            digester.setIterations(
+                    legacyAlgorithm.hasIterations()? 
+                            legacyAlgorithm.getIterations().intValue() : 
+                            this.iterations);
+            digester.setLegacyAlgorithms(noLegacyAlgorithms);
+            
+            digesters[i] = digester;
+            
+        }
+        
+        return digesters;
+        
     }
     
 
@@ -833,7 +952,8 @@ public final class StandardByteDigester implements ByteDigester {
      *       initialization applies. The default salt generator is a
      *       {@link RandomSaltGenerator} driven by the <tt>random.salt</tt>
      *       profile, and the default crypto provider is
-     *       {@link CryptoProviders#getDefault()}.
+     *       {@link CryptoProviders#getDefault()}. The legacy algorithms
+     *       used by <tt>matches(...)</tt> also come from the profile.
      *   </li>
      *   <li>Then, if a 
      *       <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
@@ -960,6 +1080,9 @@ public final class StandardByteDigester implements ByteDigester {
             if (!this.saltSizeBytesSet && configSaltSizeBytes == null) {
                 this.saltSizeBytes = profile.getSaltSizeBytes();
                 this.useSalt = (this.saltSizeBytes > 0);
+            }
+            if (!this.legacyAlgorithmsSet) {
+                this.legacyAlgorithms = profile.getLegacyAlgorithms();
             }
             
             /*
@@ -1235,6 +1358,14 @@ public final class StandardByteDigester implements ByteDigester {
      * <p>
      * A null message will only match a null digest.
      * </p>
+     * <p>
+     * Since 1.9.4, if the profile defines <tt>legacy</tt> algorithms and the
+     * primary configuration does not match (or fails), each legacy
+     * algorithm is tried in order (see the class documentation, including
+     * the cost of a non-matching message). If none matches, the exception
+     * raised by the primary configuration is thrown, or <tt>false</tt> is
+     * returned if it raised none.
+     * </p>
      * 
      * @param message the message to be compared to the digest.
      * @param digest the digest. 
@@ -1259,6 +1390,47 @@ public final class StandardByteDigester implements ByteDigester {
         if (!isInitialized()) {
             initialize();
         }
+        
+        if (this.legacyAlgorithms.isEmpty()) {
+            return matchesPrimary(message, digest);
+        }
+        
+        EncryptionOperationNotPossibleException primaryException = null;
+        try {
+            if (matchesPrimary(message, digest)) {
+                return true;
+            }
+        } catch (final EncryptionOperationNotPossibleException e) {
+            primaryException = e;
+        }
+        
+        final StandardByteDigester[] legacy = getLegacyDigesters();
+        for (int i = 0; i < legacy.length; i++) {
+            try {
+                if (legacy[i].matches(message, digest)) {
+                    return true;
+                }
+            } catch (final EncryptionOperationNotPossibleException ignored) {
+                // Try the next legacy algorithm
+            } catch (final EncryptionInitializationException ignored) {
+                // Try the next legacy algorithm
+            }
+        }
+        
+        // No legacy algorithm matched: behave exactly as the primary did.
+        if (primaryException != null) {
+            throw primaryException;
+        }
+        return false;
+        
+    }
+    
+    
+    /*
+     * Checks a (non-null) message against a (non-null) digest using the
+     * primary configuration (the digester must already be initialized).
+     */
+    private boolean matchesPrimary(final byte[] message, final byte[] digest) {
             
         try {
 
