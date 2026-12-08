@@ -21,10 +21,10 @@ package org.jasypt.util.password;
 
 import java.security.Provider;
 
-import org.jasypt.crypto.AlgorithmProfile;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardStringDigester;
 import org.jasypt.digest.config.DigesterConfig;
+import org.jasypt.exceptions.AlreadyInitializedException;
 
 /**
  * <p>
@@ -87,6 +87,10 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
 
     // The internal digester used
     private final StandardStringDigester digester;
+
+    // Plain-digest toggle, applied to the digester right before its first use
+    private boolean plainDigest = false;
+    private boolean plainDigestApplied = false;
     
     
     /**
@@ -218,36 +222,49 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
      * on the use of a salt and the iteration of the hash function).
      * 
      * <p>
-     * Both values explicitly set the iteration count and the salt size
-     * of the internal digester, so they win over the
-     * <tt>password.configurable</tt> profile and over a {@link DigesterConfig}
-     * object:
+     * The toggle is applied when the first password is encrypted or checked:
      * </p>
      * <ul>
-     *   <li><tt>true</tt>: 1 iteration and no salt, whatever the profile
-     *       says.</li>
-     *   <li><tt>false</tt>: the <tt>iterations</tt> and <tt>saltSizeBytes</tt>
-     *       of the <tt>password.configurable</tt> profile, resolved through
-     *       {@link CryptoPolicy#get(String)} when this method is called
-     *       (built-in values: 1000 iterations and 8 bytes, the values used
-     *       by previous versions).</li>
+     *   <li><tt>true</tt>: 1 iteration and no salt, explicitly set on the
+     *       internal digester, so it wins over the
+     *       <tt>password.configurable</tt> profile and over a
+     *       {@link DigesterConfig} object.</li>
+     *   <li><tt>false</tt> (default): no explicit value is set, so the
+     *       iterations and salt size come from a {@link DigesterConfig}
+     *       object if set, or else from the <tt>password.configurable</tt>
+     *       profile resolved at initialization (built-in values: 1000
+     *       iterations and 8 bytes, the values used by previous
+     *       versions).</li>
      * </ul>
      * 
      * @param plainDigest true for using plain digests, false for the strong
      *        salt and iteration count based mechanism.
-     * @throws org.jasypt.exceptions.EncryptionInitializationException if
-     *         <tt>plainDigest</tt> is false and a configured value of the
-     *         <tt>password.configurable</tt> profile is invalid.
+     * @throws AlreadyInitializedException if it has already been initialized,
+     *         this is, if {@link #encryptPassword(String)} or
+     *         {@link #checkPassword(String, String)} have been called at least
+     *         once.
      */
-    public void setPlainDigest(final boolean plainDigest) {
-        if (plainDigest) {
-            this.digester.setIterations(1);
-            this.digester.setSaltSizeBytes(0);
-        } else {
-            final AlgorithmProfile profile =
-                CryptoPolicy.get(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE);
-            this.digester.setIterations(profile.getIterations());
-            this.digester.setSaltSizeBytes(profile.getSaltSizeBytes());
+    public synchronized void setPlainDigest(final boolean plainDigest) {
+        if (this.digester.isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.plainDigest = plainDigest;
+    }
+
+
+    /*
+     * Applies setPlainDigest(true) to the internal digester before its
+     * first use. With plainDigest false nothing is set, so the config
+     * object and the password.configurable profile fill the iterations
+     * and salt size when the digester initializes.
+     */
+    private synchronized void applyPlainDigest() {
+        if (!this.plainDigestApplied) {
+            if (this.plainDigest && !this.digester.isInitialized()) {
+                this.digester.setIterations(1);
+                this.digester.setSaltSizeBytes(0);
+            }
+            this.plainDigestApplied = true;
         }
     }
 
@@ -278,6 +295,7 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
      * @see StandardStringDigester#digest(String)
      */
     public String encryptPassword(final String password) {
+        applyPlainDigest();
         return this.digester.digest(password);
     }
 
@@ -293,6 +311,7 @@ public final class ConfigurablePasswordEncryptor implements PasswordEncryptor {
      */
     public boolean checkPassword(final String plainPassword, 
             final String encryptedPassword) {
+        applyPlainDigest();
         return this.digester.matches(plainPassword, encryptedPassword);
     }
     

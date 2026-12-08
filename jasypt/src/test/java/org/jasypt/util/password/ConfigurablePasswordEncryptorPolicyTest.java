@@ -22,6 +22,7 @@ package org.jasypt.util.password;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.DigesterPolicyTestSupport;
 import org.jasypt.digest.config.SimpleStringDigesterConfig;
+import org.jasypt.exceptions.AlreadyInitializedException;
 import org.jasypt.golden.GoldenVectorFactory;
 import org.jasypt.golden.GoldenVectorIO;
 
@@ -30,8 +31,9 @@ import org.jasypt.golden.GoldenVectorIO;
  * {@link ConfigurablePasswordEncryptor} takes its defaults from the
  * <tt>password.configurable</tt> profile: system property overrides change
  * them, while <tt>setPlainDigest(true)</tt>, the <tt>setX()</tt> methods
- * and a config object always win; <tt>setPlainDigest(false)</tt> takes the
- * profile's iterations and salt size at call time. Hashes are checked with
+ * and a config object always win; <tt>setPlainDigest(false)</tt> leaves the
+ * iterations and salt size to the config object or the profile, resolved at
+ * first use. Hashes are checked with
  * explicitly configured String digesters.
  */
 public class ConfigurablePasswordEncryptorPolicyTest extends DigesterPolicyTestSupport {
@@ -200,16 +202,62 @@ public class ConfigurablePasswordEncryptorPolicyTest extends DigesterPolicyTestS
     }
 
 
-    public void testPlainDigestFalseResolvesProfileAtCallTime() throws Exception {
-        // The values become explicit settings: a later override has no effect
+    public void testPlainDigestFalseResolvesProfileAtFirstUse() throws Exception {
+        // No values are copied when the setter runs: an override set before
+        // the first use applies
         final ConfigurablePasswordEncryptor encryptor = new ConfigurablePasswordEncryptor();
         encryptor.setPlainDigest(false);
         setSystemProperty(SYSPROP_ITERATIONS, "2000");
         setSystemProperty(SYSPROP_SALT_SIZE_BYTES, "16");
         assertHashVerifiedOnlyBy("override after setPlainDigest(false)", PASSWORD,
                 encryptor.encryptPassword(PASSWORD),
-                explicitStringDigester("MD5", 1000, 8, BASE64),
-                explicitStringDigester("MD5", 2000, 16, BASE64));
+                explicitStringDigester("MD5", 2000, 16, BASE64),
+                explicitStringDigester("MD5", 1000, 8, BASE64));
+    }
+
+
+    public void testPlainDigestFalseLetsConfigValuesApply() throws Exception {
+        setSystemProperty(SYSPROP_ITERATIONS, "2000");
+        final SimpleStringDigesterConfig config = new SimpleStringDigesterConfig();
+        config.setIterations(Integer.valueOf(500));
+        config.setSaltSizeBytes(Integer.valueOf(4));
+        final ConfigurablePasswordEncryptor encryptor = new ConfigurablePasswordEncryptor();
+        encryptor.setConfig(config);
+        encryptor.setPlainDigest(false);
+        assertHashVerifiedOnlyBy("setPlainDigest(false) + config", PASSWORD,
+                encryptor.encryptPassword(PASSWORD),
+                explicitStringDigester("MD5", 500, 4, BASE64),
+                explicitStringDigester("MD5", 2000, 8, BASE64));
+    }
+
+
+    public void testPlainDigestTrueWinsOverConfigValues() throws Exception {
+        final SimpleStringDigesterConfig config = new SimpleStringDigesterConfig();
+        config.setIterations(Integer.valueOf(500));
+        config.setSaltSizeBytes(Integer.valueOf(4));
+        final ConfigurablePasswordEncryptor encryptor = new ConfigurablePasswordEncryptor();
+        encryptor.setConfig(config);
+        encryptor.setPlainDigest(true);
+        assertEquals(goldenPlainDigest(), encryptor.encryptPassword(PASSWORD));
+    }
+
+
+    public void testSetPlainDigestAfterFirstUseIsRejected() throws Exception {
+        final ConfigurablePasswordEncryptor encryptor = new ConfigurablePasswordEncryptor();
+        final String hash = encryptor.encryptPassword(PASSWORD);
+        try {
+            encryptor.setPlainDigest(true);
+            fail("setPlainDigest(true) after first use should have been rejected");
+        } catch (final AlreadyInitializedException e) {
+            // expected
+        }
+        try {
+            encryptor.setPlainDigest(false);
+            fail("setPlainDigest(false) after first use should have been rejected");
+        } catch (final AlreadyInitializedException e) {
+            // expected
+        }
+        assertTrue(encryptor.checkPassword(PASSWORD, hash));
     }
 
 
