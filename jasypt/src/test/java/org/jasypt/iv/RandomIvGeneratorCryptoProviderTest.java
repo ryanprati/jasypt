@@ -20,15 +20,11 @@
 package org.jasypt.iv;
 
 import java.security.NoSuchAlgorithmException;
-import java.security.Security;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 
-import junit.framework.TestCase;
-
+import org.jasypt.crypto.AbstractRandomGeneratorCryptoProviderTest;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.crypto.RecordingCryptoProvider;
@@ -44,75 +40,10 @@ import org.jasypt.util.text.AES256TextEncryptor;
  *
  * @since 1.9.4
  */
-public class RandomIvGeneratorCryptoProviderTest extends TestCase {
+public class RandomIvGeneratorCryptoProviderTest extends AbstractRandomGeneratorCryptoProviderTest {
 
-    private static final String SYSPROP =
-        CryptoPolicy.toSystemPropertyName(
-                CryptoPolicy.PROFILE_RANDOM_IV, CryptoPolicy.KEY_SECURE_RANDOM_ALGORITHM);
-
-    private String savedSysprop;
-    private String savedProviderSysprop;
-
-
-    protected void setUp() throws Exception {
-        super.setUp();
-        this.savedSysprop = System.getProperty(SYSPROP);
-        this.savedProviderSysprop = System.getProperty(CryptoProviders.SYSTEM_PROPERTY_PROVIDER);
-        System.clearProperty(SYSPROP);
-        System.clearProperty(CryptoProviders.SYSTEM_PROPERTY_PROVIDER);
-        CryptoProviders.reset();
-        CryptoPolicy.reset();
-    }
-
-
-    protected void tearDown() throws Exception {
-        restore(SYSPROP, this.savedSysprop);
-        restore(CryptoProviders.SYSTEM_PROPERTY_PROVIDER, this.savedProviderSysprop);
-        CryptoProviders.reset();
-        CryptoPolicy.reset();
-        super.tearDown();
-    }
-
-
-    private static void restore(final String name, final String value) {
-        if (value == null) {
-            System.clearProperty(name);
-        } else {
-            System.setProperty(name, value);
-        }
-    }
-
-
-    /**
-     * @return a SecureRandom algorithm other than SHA1PRNG available in this
-     *         JVM (NativePRNG preferred), or null if there is none.
-     */
-    static String findAlternativeSecureRandomAlgorithm() {
-        final Set<String> algos = Security.getAlgorithms("SecureRandom");
-        if (algos.contains("NATIVEPRNG")) {
-            return "NativePRNG";
-        }
-        final List<String> sorted = new ArrayList<String>(algos);
-        Collections.sort(sorted);
-        final Iterator<String> iter = sorted.iterator();
-        while (iter.hasNext()) {
-            final String algo = iter.next();
-            if (!"SHA1PRNG".equalsIgnoreCase(algo)) {
-                return algo;
-            }
-        }
-        return null;
-    }
-
-
-    private static List<String> requestedAlgorithms(final RecordingCryptoProvider recording) {
-        final List<String> result = new ArrayList<String>();
-        final Iterator<RecordingCryptoProvider.Call> iter =
-            recording.getCalls(RecordingCryptoProvider.GET_SECURE_RANDOM).iterator();
-        while (iter.hasNext()) {
-            result.add(iter.next().getAlgorithm());
-        }
-        return result;
+    protected String getPolicyProfile() {
+        return CryptoPolicy.PROFILE_RANDOM_IV;
     }
 
 
@@ -181,7 +112,7 @@ public class RandomIvGeneratorCryptoProviderTest extends TestCase {
             System.out.println("Skipping " + getName() + ": no SecureRandom algorithm other than SHA1PRNG");
             return;
         }
-        System.setProperty(SYSPROP, alternative);
+        System.setProperty(getSysprop(), alternative);
         final RecordingCryptoProvider recording = new RecordingCryptoProvider();
         CryptoProviders.setDefault(recording);
 
@@ -196,7 +127,7 @@ public class RandomIvGeneratorCryptoProviderTest extends TestCase {
 
 
     public void testPolicyOverrideWithUnknownAlgorithmFails() throws Exception {
-        System.setProperty(SYSPROP, "NoSuchSecureRandomAlgorithm");
+        System.setProperty(getSysprop(), "NoSuchSecureRandomAlgorithm");
         try {
             new RandomIvGenerator();
             fail("EncryptionInitializationException expected");
@@ -291,7 +222,7 @@ public class RandomIvGeneratorCryptoProviderTest extends TestCase {
             System.out.println("Skipping " + getName() + ": no SecureRandom algorithm other than SHA1PRNG");
             return;
         }
-        System.setProperty(SYSPROP, alternative);
+        System.setProperty(getSysprop(), alternative);
         final RecordingCryptoProvider recording = new RecordingCryptoProvider();
         CryptoProviders.setDefault(recording);
         final AES256TextEncryptor encryptor = new AES256TextEncryptor();
