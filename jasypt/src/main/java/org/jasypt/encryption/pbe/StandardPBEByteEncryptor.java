@@ -922,11 +922,11 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
              * it is time to apply its default value.
              */
             if (this.saltGenerator == null) {
-                final RandomSaltGenerator defaultSaltGenerator = new RandomSaltGenerator();
-                if (customCryptoProvider) {
-                    defaultSaltGenerator.setCryptoProvider(this.cryptoProvider);
-                }
-                this.saltGenerator = defaultSaltGenerator;
+                // A custom crypto provider is the only one consulted
+                // (null: the default provider, exactly as the no-arg constructor)
+                this.saltGenerator = new RandomSaltGenerator(
+                        CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_SALT).getSecureRandomAlgorithm(),
+                        (customCryptoProvider ? this.cryptoProvider : null));
             }
 
             /*
@@ -936,11 +936,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
              */
             if (this.ivGenerator == null) {
                 if (AlgorithmProfile.IV_GENERATOR_RANDOM.equals(profile.getIvGenerator())) {
-                    final RandomIvGenerator defaultIvGenerator = new RandomIvGenerator();
-                    if (customCryptoProvider) {
-                        defaultIvGenerator.setCryptoProvider(this.cryptoProvider);
-                    }
-                    this.ivGenerator = defaultIvGenerator;
+                    this.ivGenerator = new RandomIvGenerator(
+                            CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_IV).getSecureRandomAlgorithm(),
+                            (customCryptoProvider ? this.cryptoProvider : null));
                 } else {
                     this.ivGenerator = new NoIvGenerator();
                 }
