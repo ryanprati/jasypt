@@ -63,7 +63,7 @@ public class ConfigurablePasswordEncryptorPolicyTest extends DigesterPolicyTestS
 
 
     private static String sysprop(final String key) {
-        return CryptoPolicy.toSystemPropertyName(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE, key);
+        return sysprop(CryptoPolicy.PROFILE_PASSWORD_CONFIGURABLE, key);
     }
 
 

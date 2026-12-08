@@ -48,11 +48,6 @@ public class PasswordEncryptorPolicyTest extends DigesterPolicyTestSupport {
     }
 
 
-    private static String sysprop(final String profile, final String key) {
-        return CryptoPolicy.toSystemPropertyName(profile, key);
-    }
-
-
     public void testBuiltInDefaultsStillMatchGoldenHashes() throws Exception {
         assertGoldenPasswordVectors("BasicPasswordEncryptor", new BasicPasswordEncryptor());
         assertGoldenPasswordVectors("StrongPasswordEncryptor", new StrongPasswordEncryptor());

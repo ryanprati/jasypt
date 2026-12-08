@@ -83,7 +83,7 @@ public class RFC2307PasswordEncryptorPolicyTest extends DigesterPolicyTestSuppor
 
 
     private static String sysprop(final int type, final String key) {
-        return CryptoPolicy.toSystemPropertyName(PROFILES[type], key);
+        return sysprop(PROFILES[type], key);
     }
 
 

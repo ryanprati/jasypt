@@ -320,7 +320,7 @@ public class StandardStringDigesterCryptoProviderTest extends DigesterPolicyTest
         before.setPrefix(PREFIX);
         final String oldDigest = before.digest(MESSAGE_STRING);
 
-        rotateToSha256WithLegacyMd5();
+        rotateDefaultDigestToSha256("MD5");
         assertLegacyFallback(oldDigest, null, false);
     }
 
@@ -335,16 +335,10 @@ public class StandardStringDigesterCryptoProviderTest extends DigesterPolicyTest
 
         // ... matched by a profile-hexadecimal and by an explicitly
         // hexadecimal rotated digester
-        rotateToSha256WithLegacyMd5();
+        rotateDefaultDigestToSha256("MD5");
         assertLegacyFallback(oldDigest, null, true);
         setSystemProperty(SYSPROP_DIGEST_DEFAULT_OUTPUT_TYPE, null);
         assertLegacyFallback(oldDigest, "hexadecimal", true);
-    }
-
-
-    private void rotateToSha256WithLegacyMd5() {
-        setSystemProperty(SYSPROP_DIGEST_DEFAULT_ALGORITHM, "SHA-256");
-        setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, "MD5");
     }
 
 
@@ -386,17 +380,6 @@ public class StandardStringDigesterCryptoProviderTest extends DigesterPolicyTest
         }
         assertTrue(after.matches(MESSAGE_STRING, newDigest));
         assertFalse(after.matches(WRONG_MESSAGE_STRING, newDigest));
-    }
-
-
-    private static void assertSetProfileRejected(final StandardStringDigester digester,
-            final String profileName) {
-        try {
-            digester.setProfile(profileName);
-            fail(profileName);
-        } catch (final IllegalArgumentException e) {
-            // expected
-        }
     }
 
 }

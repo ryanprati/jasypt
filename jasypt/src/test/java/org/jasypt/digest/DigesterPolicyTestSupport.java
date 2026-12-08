@@ -143,6 +143,55 @@ public abstract class DigesterPolicyTestSupport extends TestCase {
 
 
     /**
+     * @return the system property name of a profile key.
+     */
+    protected static String sysprop(final String profileName, final String key) {
+        return CryptoPolicy.toSystemPropertyName(profileName, key);
+    }
+
+
+    /**
+     * Sets (or, if value is null, clears) the system property of a profile
+     * key; its original value is restored in tearDown.
+     */
+    protected void setProfileProperty(final String profileName, final String key,
+            final String value) {
+        setSystemProperty(sysprop(profileName, key), value);
+    }
+
+
+    /**
+     * Rotates profile digest.default to SHA-256 with the given legacy list.
+     */
+    protected void rotateDefaultDigestToSha256(final String legacy) {
+        setSystemProperty(SYSPROP_DIGEST_DEFAULT_ALGORITHM, "SHA-256");
+        setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, legacy);
+    }
+
+
+    protected static void assertSetProfileRejected(
+            final StandardByteDigester digester, final String profileName) {
+        try {
+            digester.setProfile(profileName);
+            fail("Profile should have been rejected: " + profileName);
+        } catch (final IllegalArgumentException e) {
+            // expected
+        }
+    }
+
+
+    protected static void assertSetProfileRejected(
+            final StandardStringDigester digester, final String profileName) {
+        try {
+            digester.setProfile(profileName);
+            fail("Profile should have been rejected: " + profileName);
+        } catch (final IllegalArgumentException e) {
+            // expected
+        }
+    }
+
+
+    /**
      * Clears (until tearDown) the system properties of every key a digest
      * or password profile reads.
      */

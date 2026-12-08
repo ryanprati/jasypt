@@ -44,15 +44,6 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     private static final int SHA256_LENGTH = 32;
 
 
-    /*
-     * Rotates profile digest.default to SHA-256 with the given legacy list.
-     */
-    private void rotate(final String legacy) {
-        setSystemProperty(SYSPROP_DIGEST_DEFAULT_ALGORITHM, "SHA-256");
-        setSystemProperty(SYSPROP_DIGEST_DEFAULT_LEGACY, legacy);
-    }
-
-
     public void testEmptyLegacyListKeepsResultsAndExceptions() throws Exception {
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         final StandardByteDigester digester = new StandardByteDigester();
@@ -78,7 +69,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         final byte[] oldDigest = before.digest(MESSAGE);
         assertEquals(SALT_SIZE + MD5_LENGTH, oldDigest.length);
 
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final StandardByteDigester after = new StandardByteDigester();
         assertTrue(after.matches(MESSAGE, oldDigest));
 
@@ -97,7 +88,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
 
 
     public void testDigestUsesPrimaryConfiguration() throws Exception {
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final StandardByteDigester digester = new StandardByteDigester();
         digester.setSaltGenerator(new SequenceSaltGenerator());
         final byte[] digest = digester.digest(MESSAGE);
@@ -109,7 +100,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     public void testLegacyEntryWithExplicitIterations() throws Exception {
         final byte[] oldDigest = explicitDigester("MD5", 1, 8).digest(MESSAGE);
 
-        rotate("MD5:1");
+        rotateDefaultDigestToSha256("MD5:1");
         final StandardByteDigester withIterations = new StandardByteDigester();
         assertTrue(withIterations.matches(MESSAGE, oldDigest));
         assertFalse(withIterations.matches(WRONG_MESSAGE, oldDigest));
@@ -130,7 +121,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
 
     public void testLegacyInitializationFailuresAreSwallowed() throws Exception {
         final byte[] oldDigest = new StandardByteDigester().digest(MESSAGE);
-        rotate("NON-EXISTING-ALGORITHM,MD5");
+        rotateDefaultDigestToSha256("NON-EXISTING-ALGORITHM,MD5");
         final StandardByteDigester digester = new StandardByteDigester();
         assertTrue(digester.matches(MESSAGE, oldDigest));
         // The unknown algorithm failed (not a false), MD5 returned false
@@ -146,7 +137,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
      * configuration, or legacy entries that cannot be initialized.
      */
     public void testPrimaryExceptionRethrownWhenEveryConfigurationFails() throws Exception {
-        rotate("MD5,SHA-1:1");
+        rotateDefaultDigestToSha256("MD5,SHA-1:1");
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         final StandardByteDigester digester = new StandardByteDigester();
         digester.setCryptoProvider(recorder);
@@ -158,7 +149,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
 
         // Legacy entries that cannot even be initialized count as failures
         final byte[] oldDigest = explicitDigester("MD5", 1000, 8).digest(MESSAGE);
-        rotate("NON-EXISTING-ALGORITHM");
+        rotateDefaultDigestToSha256("NON-EXISTING-ALGORITHM");
         final StandardByteDigester unusable = new StandardByteDigester();
         assertMatchesFails(unusable, MESSAGE, oldDigest);
         assertMatchesFails(unusable, WRONG_MESSAGE, oldDigest);
@@ -169,7 +160,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     public void testLegacyDigestersAreCreatedLazily() throws Exception {
         final byte[] oldDigest = new StandardByteDigester().digest(MESSAGE);
 
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         final StandardByteDigester digester = new StandardByteDigester();
         digester.setProviderName("SUN");
@@ -196,7 +187,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     public void testLegacyDigestersAreCreatedOnceUnderConcurrency() throws Exception {
         final byte[] oldDigest = new StandardByteDigester().digest(MESSAGE);
 
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
         final StandardByteDigester digester = new StandardByteDigester();
         digester.setCryptoProvider(recorder);
@@ -233,7 +224,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     public void testClonesGetResolvedLegacyList() throws Exception {
         final byte[] oldDigest = new StandardByteDigester().digest(MESSAGE);
 
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final StandardByteDigester digester = new StandardByteDigester();
         final StandardByteDigester clone = digester.cloneDigester();
         // The clone keeps the list resolved by the original, even if the
@@ -253,7 +244,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         assertTrue(explicit.matches(MESSAGE, oldDigest));
 
         // An explicit (empty) list wins over the profile's
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final StandardByteDigester none = new StandardByteDigester();
         none.setLegacyAlgorithms(Collections.<AlgorithmProfile.LegacyAlgorithm>emptyList());
         assertMatchesFails(none, MESSAGE, oldDigest);
@@ -263,7 +254,7 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
     public void testStringDigesterGetsLegacyFallback() throws Exception {
         final String oldDigest = new StandardStringDigester().digest("A string message");
 
-        rotate("MD5");
+        rotateDefaultDigestToSha256("MD5");
         final StandardStringDigester digester = new StandardStringDigester();
         assertTrue(digester.matches("A string message", oldDigest));
         // The primary failed, the legacy entry returned false

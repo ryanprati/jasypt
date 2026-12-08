@@ -449,17 +449,6 @@ public class StandardByteDigesterCryptoProviderTest extends DigesterPolicyTestSu
     }
 
 
-    private static void assertSetProfileRejected(
-            final StandardByteDigester digester, final String profileName) {
-        try {
-            digester.setProfile(profileName);
-            fail("Profile should have been rejected: " + profileName);
-        } catch (final IllegalArgumentException e) {
-            // expected
-        }
-    }
-
-
     private static void assertInitializationFailsWith(
             final StandardByteDigester digester, final Class<?> causeClass) {
         try {

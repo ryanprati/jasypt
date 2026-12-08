@@ -91,11 +91,6 @@ public class PasswordLegacyFallbackGoldenVectorTest extends DigesterPolicyTestSu
     }
 
 
-    private void setProfileProperty(final String profile, final String key, final String value) {
-        setSystemProperty(CryptoPolicy.toSystemPropertyName(profile, key), value);
-    }
-
-
     private void rotate(final String profile, final String algorithm, final String legacy) {
         setProfileProperty(profile, CryptoPolicy.KEY_ALGORITHM, algorithm);
         setProfileProperty(profile, CryptoPolicy.KEY_LEGACY, legacy);
