@@ -32,6 +32,7 @@ import junit.framework.TestCase;
 
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.digest.ByteDigester;
 import org.jasypt.digest.StandardStringDigester;
 import org.jasypt.digest.StringDigester;

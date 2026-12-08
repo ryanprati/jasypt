@@ -219,6 +219,21 @@
         </executions>
       </plugin>
       
+      <!-- Attach the test classes as jasypt:tests so the Spring namespace  -->
+      <!-- modules can reuse the single test-scope RecordingCryptoProvider.   -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.1</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>test-jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-source-plugin</artifactId>

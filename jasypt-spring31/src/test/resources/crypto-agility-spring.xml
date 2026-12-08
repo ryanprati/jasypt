@@ -14,17 +14,17 @@
   -->
 
   <!-- One recording provider per consumer, so that the tests can tell them apart -->
-  <bean id="profileEncryptorProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="byteEncryptorProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="pooledEncryptorProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="bigDecimalEncryptorProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="bigIntegerEncryptorProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="encryptorConfigProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="overriddenEncryptorConfigProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="encryptorElementProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="byteDigesterProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="pooledDigesterProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
-  <bean id="digesterConfigProvider" class="org.jasypt.spring31.xml.encryption.RecordingCryptoProvider"/>
+  <bean id="profileEncryptorProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="byteEncryptorProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="pooledEncryptorProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="bigDecimalEncryptorProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="bigIntegerEncryptorProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="encryptorConfigProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="overriddenEncryptorConfigProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="encryptorElementProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="byteDigesterProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="pooledDigesterProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
+  <bean id="digesterConfigProvider" class="org.jasypt.crypto.RecordingCryptoProvider"/>
 
 
   <!-- profile -->
