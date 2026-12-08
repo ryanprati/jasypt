@@ -19,6 +19,7 @@
  */
 package org.jasypt.util.password.rfc2307;
 
+import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.digest.StandardStringDigester;
 import org.jasypt.util.password.PasswordEncryptor;
 
@@ -30,7 +31,9 @@ import org.jasypt.util.password.PasswordEncryptor;
  * </p>
  * <p>
  * This class internally holds a {@link StandardStringDigester} 
- * configured this way:
+ * configured by the <i>format-bound</i> {@link CryptoPolicy} profile
+ * <tt>password.rfc2307.ssha</tt> ({@link CryptoPolicy#PROFILE_PASSWORD_RFC2307_SSHA})
+ * and configured this way:
  * <ul>
  *   <li>Algorithm: <tt>SHA-1</tt>.</li>
  *   <li>Salt size: <tt>8 bytes</tt> (configurable with {@link #setSaltSizeBytes(int)}).</li>
@@ -40,6 +43,29 @@ import org.jasypt.util.password.PasswordEncryptor;
  *   <li>Invert position of plain salt in encryption results: <tt>true</tt>.</li>
  *   <li>Use lenient salt size check: <tt>true</tt>.</li>.
  * </ul>
+ * </p>
+ * <p>
+ * <b>Format-bound profile:</b> the <tt>{SSHA}</tt> prefix promises the
+ * algorithm, iteration count, salt size and Base64 output listed above, so
+ * the <tt>algorithm</tt>, <tt>iterations</tt>, <tt>saltSizeBytes</tt> and
+ * <tt>outputType</tt> of profile <tt>password.rfc2307.ssha</tt> cannot be
+ * overridden through the system properties
+ * <tt>jasypt.crypto.password.rfc2307.ssha.&lt;key&gt;</tt>, the environment
+ * variables <tt>JASYPT_CRYPTO_PASSWORD_RFC2307_SSHA_&lt;KEY&gt;</tt> or the
+ * <tt>jasypt-crypto.properties</tt> file: configuring a value that differs
+ * from the built-in one makes the first {@link #encryptPassword(String)} or
+ * {@link #checkPassword(String, String)} call throw an
+ * {@link org.jasypt.exceptions.EncryptionInitializationException}
+ * (configuring the built-in value is accepted). Only the crypto provider
+ * serving the <tt>MessageDigest</tt> can be swapped, through the global
+ * default ({@link org.jasypt.crypto.CryptoProviders}); the profile's
+ * <tt>legacy</tt> list, which only affects
+ * {@link #checkPassword(String, String)}, is not format-bound. The programmatic
+ * setters {@link #setSaltSizeBytes(int)} and
+ * {@link #setStringOutputType(String)} keep working as in previous
+ * versions, but any value other than the default produces output that does
+ * not follow RFC2307, at the caller's own risk (the policy check above is
+ * performed whether these setters are used or not).
  * </p>
  * <p>
  * This class is <i>thread-safe</i>
@@ -63,9 +89,7 @@ public final class RFC2307SSHAPasswordEncryptor implements PasswordEncryptor {
     public RFC2307SSHAPasswordEncryptor() {
         super();
         this.digester = new StandardStringDigester();
-        this.digester.setAlgorithm("SHA-1");
-        this.digester.setIterations(1);
-        this.digester.setSaltSizeBytes(8);
+        this.digester.setProfile(CryptoPolicy.PROFILE_PASSWORD_RFC2307_SSHA);
         this.digester.setPrefix("{SSHA}");
         this.digester.setInvertPositionOfSaltInMessageBeforeDigesting(true);
         this.digester.setInvertPositionOfPlainSaltInEncryptionResults(true);
