@@ -221,6 +221,40 @@
       </plugin>
 
 
+      <!--
+        Build-time guard against bypassing the org.jasypt.crypto.CryptoProvider
+        SPI. The signatures are the core's src/build/crypto-signatures.txt,
+        consumed as the artifact attached by the core build
+        (org.jasypt:jasypt:${project.version}:crypto-signatures@txt).
+        No exemptions in this module. Only main classes are checked.
+      -->
+      <plugin>
+        <groupId>de.thetaphi</groupId>
+        <artifactId>forbiddenapis</artifactId>
+        <version>3.8</version>
+        <configuration>
+          <failOnUnsupportedJava>false</failOnUnsupportedJava>
+          <signaturesArtifacts>
+            <signaturesArtifact>
+              <groupId>org.jasypt</groupId>
+              <artifactId>jasypt</artifactId>
+              <version>${project.version}</version>
+              <classifier>crypto-signatures</classifier>
+              <type>txt</type>
+            </signaturesArtifact>
+          </signaturesArtifacts>
+        </configuration>
+        <executions>
+          <execution>
+            <id>check-crypto-provider-bypass</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
     </plugins>
     
 
