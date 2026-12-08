@@ -53,6 +53,21 @@ import org.jasypt.util.text.TextEncryptor;
  * created and internally used.
  * </p>
  * <p>
+ * The fallback <tt>BasicTextEncryptor</tt> follows the <tt>pbe.basic</tt>
+ * profile of <tt>org.jasypt.crypto.CryptoPolicy</tt>, whose built-in
+ * algorithm is <tt>PBEWithMD5AndDES</tt> (1000 key obtention iterations).
+ * This is a <b>weak</b> algorithm, kept as the default only for compatibility
+ * with existing data. It can be rotated without code changes through the
+ * <tt>jasypt.crypto.pbe.basic.*</tt> policy keys (for example
+ * <tt>jasypt.crypto.pbe.basic.algorithm</tt>), set as system properties,
+ * environment variables (<tt>JASYPT_CRYPTO_PBE_BASIC_*</tt>) or entries of
+ * a <tt>jasypt-crypto.properties</tt> file. Setting
+ * <tt>jasypt.crypto.pbe.basic.legacy</tt> to the previous algorithm keeps
+ * passwords encrypted before the rotation decryptable. The profile is read
+ * when the fallback encryptor is first used, and its cryptographic
+ * primitives are obtained through the <tt>org.jasypt.crypto.CryptoProvider</tt>.
+ * </p>
+ * <p>
  * Important: <b>This implementation ignores any salt provided through
  * the interface methods</b>, as the internal Jasypt 
  * <tt>TextEncryptor</tt> or <tt>PBEStringEncryptor</tt> objects normally use a 
