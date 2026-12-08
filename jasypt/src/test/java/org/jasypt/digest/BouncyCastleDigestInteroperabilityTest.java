@@ -65,7 +65,7 @@ public class BouncyCastleDigestInteroperabilityTest extends DigesterPolicyTestSu
     };
     private static final byte[] WRONG_BYTE_MESSAGE = "This is another message".getBytes();
     private static final String[] STRING_MESSAGES = {
-        "", "jasypt", "Café à la crème 日本"
+        "", "jasypt", "Caf\u00e9 \u00e0 la cr\u00e8me \u65e5\u672c"
     };
     private static final String WRONG_STRING_MESSAGE = "jasypT";
 
