@@ -6,8 +6,6 @@ The old-ciphertext inputs are FIXED (golden vector written by the unmodified
 code, or ZeroSaltGenerator output), so whether the primary TripleDES attempt
 fails is identical on every run (no 1/256 padding flakiness).
 """
-import os
-
 from m2cli import (ENV_PREFIX, PROP_PREFIX, ZERO_SALT, decrypt, encrypt, golden_des, ok, read_log)
 
 PW = "ftrun2-pw"

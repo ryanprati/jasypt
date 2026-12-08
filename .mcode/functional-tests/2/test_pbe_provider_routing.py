@@ -5,7 +5,7 @@ ftrun2.FtPbeRecordingProvider (compiled in a temp dir) logs every SPI call to
 the file named by -Dftrun2.log; ftrun2.FtRefusingCipherProvider refuses every
 Cipher request.
 """
-from m2cli import (AES, CORE_JAR, PROP_PREFIX, RANDOM_IV, ZERO_SALT, decrypt, encrypt,
+from m2cli import (AES, PROP_PREFIX, RANDOM_IV, ZERO_SALT, decrypt, encrypt,
                    golden_des, ok, read_log)
 
 PROP = "jasypt.crypto.provider"
