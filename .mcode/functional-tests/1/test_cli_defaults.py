@@ -4,7 +4,7 @@ import binascii
 import hashlib
 import subprocess
 
-from conftest import (CORE_JAR, DECRYPT, DIGEST, ENCRYPT, JAVA, LIST_ALGOS, run_cli)
+from conftest import (DECRYPT, DIGEST, ENCRYPT, JAVA, LIST_ALGOS, run_cli)
 
 
 def _verify_digest(b64_or_hex, message, algorithm, iterations, salt_size, hexa=False):
