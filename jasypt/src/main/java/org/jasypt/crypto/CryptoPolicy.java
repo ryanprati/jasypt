@@ -58,8 +58,10 @@ import org.jasypt.exceptions.EncryptionInitializationException;
  * {@value #KEY_ITERATIONS}, {@value #KEY_SALT_SIZE_BYTES},
  * {@value #KEY_IV_GENERATOR} (<tt>none</tt> or <tt>random</tt>),
  * {@value #KEY_IV_SIZE_BYTES}, {@value #KEY_SECURE_RANDOM_ALGORITHM},
- * {@value #KEY_LEGACY} (comma-separated <tt>algorithm[:iterations]</tt>
- * entries) and {@value #KEY_OUTPUT_TYPE} (<tt>base64</tt> or
+ * {@value #KEY_LEGACY} (comma-separated
+ * <tt>algorithm[:iterations[:ivGenerator]]</tt> entries, see
+ * {@link #parseLegacy(String)}; the <tt>ivGenerator</tt> component is only
+ * accepted by <tt>pbe.*</tt> profiles) and {@value #KEY_OUTPUT_TYPE} (<tt>base64</tt> or
  * <tt>hexadecimal</tt>). Only the keys that apply to a profile are
  * consulted; for example the IV keys are ignored for digest profiles, and
  * the <tt>random.*</tt> profiles only use
@@ -121,7 +123,8 @@ import org.jasypt.exceptions.EncryptionInitializationException;
  * Configured values are trimmed and validated when the profile is resolved:
  * non-numeric iteration counts or sizes, iteration counts lower than 1,
  * negative sizes, empty algorithm names, unknown IV generator or output
- * types, and malformed legacy lists cause an
+ * types, malformed legacy lists, and legacy entries with an IV generator
+ * component in a profile without IV generator cause an
  * {@link EncryptionInitializationException} naming the key and the source
  * of the invalid value. Asking for a profile that does not exist causes an
  * {@link IllegalArgumentException}.
@@ -818,15 +821,31 @@ public final class CryptoPolicy {
 
     /**
      * <p>
-     * Parses a legacy list: comma-separated <tt>algorithm[:iterations]</tt>
-     * entries. Entries are trimmed and empty entries are ignored, so an empty
-     * (or blank) value gives an empty list.
+     * Parses a legacy list: comma-separated entries of the form
+     * <tt>algorithm[:iterations[:ivGenerator]]</tt>. Entries and their
+     * components are trimmed and empty entries are ignored, so an empty (or
+     * blank) value gives an empty list.
      * </p>
+     * <ul>
+     *   <li><tt>iterations</tt> is a positive integer. It may be left empty
+     *       only when an <tt>ivGenerator</tt> component follows
+     *       (<tt>algorithm::ivGenerator</tt>); an absent or empty iteration
+     *       count means the iteration count of the profile (primary).</li>
+     *   <li><tt>ivGenerator</tt> is <tt>none</tt> or <tt>random</tt>
+     *       (case-insensitive, the vocabulary of the {@value #KEY_IV_GENERATOR}
+     *       key). An absent IV generator means the IV generator of the
+     *       primary configuration. It is only accepted by profiles that have
+     *       the {@value #KEY_IV_GENERATOR} key (the <tt>pbe.*</tt>
+     *       profiles); {@link #getProfile(String)} rejects it for the other
+     *       profiles.</li>
+     * </ul>
      *
      * @param value the text to parse (<tt>null</tt> gives an empty list).
      * @return an unmodifiable list of legacy entries.
      * @throws IllegalArgumentException if an entry is malformed (empty
-     *         algorithm, or iteration count not a positive integer).
+     *         algorithm, iteration count not a positive integer, IV generator
+     *         not <tt>none</tt> or <tt>random</tt>, or more than three
+     *         components).
      */
     public static List<AlgorithmProfile.LegacyAlgorithm> parseLegacy(final String value) {
         if (value == null) {
@@ -840,34 +859,67 @@ public final class CryptoPolicy {
             if (entry.length() == 0) {
                 continue;
             }
-            final int separator = entry.indexOf(':');
-            if (separator < 0) {
-                result.add(new AlgorithmProfile.LegacyAlgorithm(entry, null));
-                continue;
-            }
-            final String algorithm = entry.substring(0, separator).trim();
-            final String iterationsStr = entry.substring(separator + 1).trim();
-            if (algorithm.length() == 0) {
-                throw new IllegalArgumentException(
-                        "Legacy entry \"" + entry + "\" has an empty algorithm");
-            }
-            final int iterations;
-            try {
-                iterations = Integer.parseInt(iterationsStr);
-            } catch (NumberFormatException e) {
-                throw new IllegalArgumentException(
-                        "Legacy entry \"" + entry + "\" has a non-numeric iteration count");
-            }
-            if (iterations < 1) {
-                throw new IllegalArgumentException(
-                        "Legacy entry \"" + entry + "\" has an iteration count lower than 1");
-            }
-            result.add(new AlgorithmProfile.LegacyAlgorithm(algorithm, Integer.valueOf(iterations)));
+            result.add(parseLegacyEntry(entry));
         }
         if (result.isEmpty()) {
             return Collections.<AlgorithmProfile.LegacyAlgorithm>emptyList();
         }
         return Collections.unmodifiableList(result);
+    }
+
+
+    private static AlgorithmProfile.LegacyAlgorithm parseLegacyEntry(final String entry) {
+
+        final String[] components = entry.split(":", -1);
+        if (components.length > 3) {
+            throw new IllegalArgumentException(
+                    "Legacy entry \"" + entry + "\" has too many components " +
+                    "(expected algorithm[:iterations[:ivGenerator]])");
+        }
+
+        final String algorithm = components[0].trim();
+        if (algorithm.length() == 0) {
+            throw new IllegalArgumentException(
+                    "Legacy entry \"" + entry + "\" has an empty algorithm");
+        }
+
+        Integer iterations = null;
+        if (components.length > 1) {
+            final String iterationsStr = components[1].trim();
+            // Empty iterations: only before an IV generator (algorithm::iv)
+            if (iterationsStr.length() > 0 || components.length < 3) {
+                final int parsed;
+                try {
+                    parsed = Integer.parseInt(iterationsStr);
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException(
+                            "Legacy entry \"" + entry + "\" has a non-numeric iteration count");
+                }
+                if (parsed < 1) {
+                    throw new IllegalArgumentException(
+                            "Legacy entry \"" + entry + "\" has an iteration count lower than 1");
+                }
+                iterations = Integer.valueOf(parsed);
+            }
+        }
+
+        String ivGenerator = null;
+        if (components.length > 2) {
+            final String ivGeneratorStr = components[2].trim();
+            if (AlgorithmProfile.IV_GENERATOR_NONE.equalsIgnoreCase(ivGeneratorStr)) {
+                ivGenerator = AlgorithmProfile.IV_GENERATOR_NONE;
+            } else if (AlgorithmProfile.IV_GENERATOR_RANDOM.equalsIgnoreCase(ivGeneratorStr)) {
+                ivGenerator = AlgorithmProfile.IV_GENERATOR_RANDOM;
+            } else {
+                throw new IllegalArgumentException(
+                        "Legacy entry \"" + entry + "\" has an invalid IV generator \"" +
+                        ivGeneratorStr + "\" (must be one of [" + AlgorithmProfile.IV_GENERATOR_NONE +
+                        ", " + AlgorithmProfile.IV_GENERATOR_RANDOM + "])");
+            }
+        }
+
+        return new AlgorithmProfile.LegacyAlgorithm(algorithm, iterations, ivGenerator);
+
     }
 
 
@@ -1001,6 +1053,25 @@ public final class CryptoPolicy {
 
 
 
+    /*
+     * The IV generator component of a legacy entry only applies to profiles
+     * with an IV generator (pbe.*): digesters have no IV, so the component is
+     * rejected rather than silently ignored.
+     */
+    private static void checkNoLegacyIvGenerator(final String profileName, final String key,
+            final ConfiguredValue configured, final List<AlgorithmProfile.LegacyAlgorithm> legacy) {
+        for (int i = 0; i < legacy.size(); i++) {
+            final AlgorithmProfile.LegacyAlgorithm entry = legacy.get(i);
+            if (entry.hasIvGenerator()) {
+                throw invalid(profileName, key, configured,
+                        "legacy entry \"" + entry + "\" has an IV generator component, which " +
+                        "only applies to profiles with the \"" + KEY_IV_GENERATOR + "\" key " +
+                        "(pbe.*); use algorithm[:iterations] entries");
+            }
+        }
+    }
+
+
     private static boolean isDigestOrPasswordProfile(final String profileName) {
         return profileName.startsWith("digest.") || profileName.startsWith("password.");
     }
@@ -1105,11 +1176,16 @@ public final class CryptoPolicy {
                     warnIgnoredSecureRandomAlgorithm(profileName, configured, value);
                 }
             } else if (KEY_LEGACY.equals(key)) {
+                final List<AlgorithmProfile.LegacyAlgorithm> legacy;
                 try {
-                    builder.legacyAlgorithms(parseLegacy(configured.value));
+                    legacy = parseLegacy(configured.value);
                 } catch (IllegalArgumentException e) {
                     throw invalid(profileName, key, configured, e.getMessage());
                 }
+                if (!builtIn.keys.contains(KEY_IV_GENERATOR)) {
+                    checkNoLegacyIvGenerator(profileName, key, configured, legacy);
+                }
+                builder.legacyAlgorithms(legacy);
             } else if (KEY_OUTPUT_TYPE.equals(key)) {
                 final String value =
                     parseChoice(profileName, key, configured,

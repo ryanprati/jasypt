@@ -27,6 +27,7 @@ import java.util.List;
 import org.jasypt.crypto.AlgorithmProfile;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.RecordingCryptoProvider;
+import org.jasypt.exceptions.EncryptionInitializationException;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 
 
@@ -286,6 +287,46 @@ public class StandardByteDigesterLegacyFallbackTest extends DigesterPolicyTestSu
         } catch (final EncryptionOperationNotPossibleException e) {
             // expected
         }
+    }
+
+
+    /*
+     * The IV generator component of a legacy entry only applies to PBE
+     * encryptors: digesters reject it instead of silently ignoring it, both
+     * from the policy and when set explicitly.
+     */
+    public void testLegacyEntryWithIvGeneratorRejected() throws Exception {
+        final String[] values = {"MD5::none", "SHA-1, MD5:1000:random"};
+        for (int i = 0; i < values.length; i++) {
+            setProfileProperty(CryptoPolicy.PROFILE_DIGEST_DEFAULT, CryptoPolicy.KEY_LEGACY, values[i]);
+            try {
+                new StandardByteDigester().digest(MESSAGE);
+                fail("EncryptionInitializationException expected for " + values[i]);
+            } catch (final EncryptionInitializationException e) {
+                assertTrue(e.getMessage(), e.getMessage().indexOf(values[i]) >= 0);
+                assertTrue(e.getMessage(), e.getMessage().indexOf(
+                        sysprop(CryptoPolicy.PROFILE_DIGEST_DEFAULT, CryptoPolicy.KEY_LEGACY)) >= 0);
+            }
+            try {
+                new StandardStringDigester().digest("A string message");
+                fail("EncryptionInitializationException expected for " + values[i]);
+            } catch (final EncryptionInitializationException e) {
+                assertTrue(e.getMessage(), e.getMessage().indexOf("IV generator") >= 0);
+            }
+        }
+        setProfileProperty(CryptoPolicy.PROFILE_DIGEST_DEFAULT, CryptoPolicy.KEY_LEGACY, null);
+
+        final StandardByteDigester explicit = new StandardByteDigester();
+        try {
+            explicit.setLegacyAlgorithms(CryptoPolicy.parseLegacy("MD5:1000, MD5::none"));
+            fail("EncryptionInitializationException expected");
+        } catch (final EncryptionInitializationException e) {
+            assertTrue(e.getMessage(), e.getMessage().indexOf("MD5::none") >= 0);
+        }
+        // Still usable: entries without IV generator are accepted
+        explicit.setAlgorithm("SHA-256");
+        explicit.setLegacyAlgorithms(CryptoPolicy.parseLegacy("MD5:1000"));
+        assertTrue(explicit.matches(MESSAGE, new StandardByteDigester().digest(MESSAGE)));
     }
 
 }

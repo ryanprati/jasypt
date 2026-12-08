@@ -24,14 +24,17 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.jasypt.crypto.AlgorithmProfile;
 import org.jasypt.crypto.CryptoPolicy;
 import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.encryption.pbe.config.SimpleStringPBEConfig;
 import org.jasypt.golden.GoldenVectorIO;
+import org.jasypt.iv.RandomIvGenerator;
 import org.jasypt.salt.StringFixedSaltGenerator;
 
 
@@ -375,6 +378,240 @@ public class PBELegacyFallbackGoldenVectorTest extends PBEEncryptorDelegationTes
                     }
                 }
             }
+        }
+    }
+
+
+    // ---------------------------------------------------------------------
+    // Rotation across IV layouts: to PBEWithHMACSHA512AndAES_256 with a
+    // random IV, with the legacy entry "PBEWithMD5AndDES::none"
+    // ---------------------------------------------------------------------
+
+    private static final String LEGACY_NO_IV = LEGACY_ALGORITHM + "::none";
+
+
+    /**
+     * The golden PBEWithMD5AndDES ciphertexts whose salt is in the
+     * ciphertext (random salt, or fixed salt included in the output): the
+     * included-salt pbe.tsv vectors and the random-salt util-random.tsv
+     * vectors of the Basic* util encryptors and of the default
+     * StandardPBEStringEncryptor.
+     */
+    private static List<Vector> includedSaltLegacyVectors() throws Exception {
+        final List<Vector> result = new ArrayList<Vector>();
+        final Iterator<Vector> iter = legacyVectors().iterator();
+        while (iter.hasNext()) {
+            final Vector v = iter.next();
+            if (v.hiddenSalt == null) {
+                result.add(v);
+            }
+        }
+        // pbe.tsv: 24 included-salt; util-random.tsv: 20 Basic* + 4 default
+        assertEquals(24 + 24, result.size());
+        return result;
+    }
+
+
+    /**
+     * The util-random.tsv vectors of the util text / binary / numeric
+     * encryptors whose class name starts with the prefix, with the class
+     * name of each one.
+     */
+    private static Map<Vector, String> utilVectors(final String prefix) throws Exception {
+        final Map<Vector, String> result = new LinkedHashMap<Vector, String>();
+        final Iterator<Map<String, String>> util =
+            GoldenVectorIO.load("/golden/util-random.tsv").iterator();
+        while (util.hasNext()) {
+            final Map<String, String> r = util.next();
+            final String kind = r.get("kind");
+            if (r.get("class").startsWith(prefix) && !"password".equals(kind)
+                    && !"pbe-string-default".equals(kind)) {
+                result.put(new Vector(r, kind), r.get("class"));
+            }
+        }
+        // 4 text + 5 binary + 5 integer + 6 decimal
+        assertEquals(20, result.size());
+        return result;
+    }
+
+
+    private void rotateDefaultToAes(final String legacy) {
+        setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_DEFAULT, AES_ALGORITHM,
+                AlgorithmProfile.IV_GENERATOR_RANDOM, legacy);
+    }
+
+
+    /*
+     * Standard and Pooled encryptors of every type, on pbe.default rotated
+     * to AES with a random IV and the legacy entry PBEWithMD5AndDES::none,
+     * decrypt the golden ciphertexts: the primary (AES) fails, the legacy
+     * entry (DES, no IV) decrypts.
+     */
+    private void checkAesRotationDecryption(final boolean pooled) throws Exception {
+        rotateDefaultToAes(LEGACY_NO_IV);
+        final Iterator<Vector> iter = includedSaltLegacyVectors().iterator();
+        while (iter.hasNext()) {
+            final Vector v = iter.next();
+            final RecordingCryptoProvider recorder = new RecordingCryptoProvider();
+            final Target rotated = v.configure(newTarget(pooled, v.type), false, null);
+            rotated.setCryptoProvider(recorder);
+            // Pooled: every member falls back
+            final int decryptions = (pooled ? POOL_SIZE : 1);
+            for (int i = 0; i < decryptions; i++) {
+                assertTrue(v.id, rotated.sameMessage(v.plaintext, rotated.decrypt(v.ciphertext)));
+            }
+            final List<RecordingCryptoProvider.Call> ciphers =
+                recorder.getCalls(RecordingCryptoProvider.GET_CIPHER);
+            assertEquals(v.id, 4 * decryptions, ciphers.size());
+            assertEquals(v.id, AES_ALGORITHM, ciphers.get(0).getAlgorithm());
+            assertEquals(v.id, LEGACY_ALGORITHM, ciphers.get(ciphers.size() - 1).getAlgorithm());
+            // New encryptions use AES with a random IV and round-trip
+            final Object message = rotated.message();
+            final Object encrypted = rotated.encrypt(message);
+            assertFalse(v.id, rotated.sameMessage(encrypted, rotated.encrypt(message)));
+            assertTrue(v.id, rotated.sameMessage(message, rotated.decrypt(encrypted)));
+        }
+    }
+
+
+    public void testAesRotationWithNoIvLegacyEntryStandardEncryptorsDecryptGoldenCiphertexts()
+            throws Exception {
+        checkAesRotationDecryption(false);
+    }
+
+
+    public void testAesRotationWithNoIvLegacyEntryPooledEncryptorsDecryptGoldenCiphertexts()
+            throws Exception {
+        checkAesRotationDecryption(true);
+    }
+
+
+    /*
+     * After the AES rotation, new encryptions are AES with a random IV:
+     * readable by an explicit AES + RandomIvGenerator encryptor (Standard
+     * and Pooled), not by the old DES configuration.
+     */
+    public void testAesRotationEncryptsWithAesAndRandomIv() throws Exception {
+        final boolean[] pooledFlags = {false, true};
+        for (int p = 0; p < pooledFlags.length; p++) {
+            for (int type = BYTE; type <= BIG_DECIMAL; type++) {
+                rotateDefaultToAes(LEGACY_NO_IV);
+                final Target rotated = newTarget(pooledFlags[p], type);
+                rotated.setPassword(PASSWORD);
+                final Object message = rotated.message();
+                final Object encrypted = rotated.encrypt(message);
+                setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_DEFAULT, null, null, null);
+
+                final SimpleStringPBEConfig aes = new SimpleStringPBEConfig();
+                aes.setPassword(PASSWORD);
+                aes.setAlgorithm(AES_ALGORITHM);
+                aes.setIvGenerator(new RandomIvGenerator());
+                final Target explicitAes = newTarget(false, type);
+                explicitAes.setConfig(aes);
+                assertTrue(rotated.toString(), explicitAes.sameMessage(message, explicitAes.decrypt(encrypted)));
+
+                final Target des = newTarget(false, type);
+                des.setPassword(PASSWORD);
+                des.setAlgorithm(LEGACY_ALGORITHM);
+                assertFalse(rotated.toString(), decrypts(des, encrypted, message));
+            }
+        }
+    }
+
+
+    /*
+     * Negative control (why the IV component exists): with the legacy entry
+     * PBEWithMD5AndDES, which inherits the primary's random IV generator,
+     * the golden ciphertexts do not decrypt after the AES rotation.
+     */
+    public void testAesRotationWithInheritedIvLegacyEntryDoesNotDecryptGoldenCiphertexts()
+            throws Exception {
+        final String[] inheriting = {LEGACY_ALGORITHM, LEGACY_ALGORITHM + ":1000"};
+        for (int i = 0; i < inheriting.length; i++) {
+            rotateDefaultToAes(inheriting[i]);
+            final Iterator<Vector> iter = includedSaltLegacyVectors().iterator();
+            while (iter.hasNext()) {
+                final Vector v = iter.next();
+                final Target rotated = v.configure(newTarget(false, v.type), false, null);
+                assertFalse(v.id, decrypts(rotated, v.ciphertext, v.plaintext));
+            }
+        }
+    }
+
+
+    /*
+     * The Basic* util encryptors (profile pbe.basic) rotated to AES with a
+     * random IV: the legacy entry PBEWithMD5AndDES::none keeps their golden
+     * ciphertexts readable, new encryptions round-trip; without ":none" the
+     * golden ciphertexts are not readable.
+     */
+    public void testBasicUtilEncryptorsAesRotationDecryptGoldenCiphertexts() throws Exception {
+        final Map<Vector, String> vectors = utilVectors("Basic");
+
+        setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_BASIC, AES_ALGORITHM,
+                AlgorithmProfile.IV_GENERATOR_RANDOM, LEGACY_NO_IV);
+        Iterator<Map.Entry<Vector, String>> iter = vectors.entrySet().iterator();
+        while (iter.hasNext()) {
+            final Map.Entry<Vector, String> entry = iter.next();
+            final Vector v = entry.getKey();
+            final Subject rotated = util(entry.getValue(), v.password);
+            assertTrue(v.id, rotated.sameMessage(v.plaintext, rotated.decrypt(v.ciphertext)));
+            final Object encrypted = rotated.encrypt(v.plaintext);
+            assertFalse(v.id, rotated.sameMessage(encrypted, rotated.encrypt(v.plaintext)));
+            assertTrue(v.id, rotated.sameMessage(v.plaintext, rotated.decrypt(encrypted)));
+        }
+
+        setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_BASIC, AES_ALGORITHM,
+                AlgorithmProfile.IV_GENERATOR_RANDOM, LEGACY_ALGORITHM);
+        iter = vectors.entrySet().iterator();
+        while (iter.hasNext()) {
+            final Map.Entry<Vector, String> entry = iter.next();
+            final Vector v = entry.getKey();
+            final Subject rotated = util(entry.getValue(), v.password);
+            assertFalse(v.id, decrypts(rotated, v.ciphertext, v.plaintext));
+        }
+    }
+
+
+    /*
+     * The reverse rotation: pbe.default keeps its built-in PBEWithMD5AndDES
+     * without IV, and the legacy entry PBEWithHMACSHA512AndAES_256 with
+     * ":random" decrypts the golden AES256* util ciphertexts (random salt
+     * and IV) with Standard and Pooled encryptors; the primary still
+     * encrypts with DES. Without ":random" they are not readable.
+     */
+    public void testNoIvPrimaryWithRandomIvLegacyEntryDecryptsAesGoldenCiphertexts() throws Exception {
+        final Map<Vector, String> vectors = utilVectors("AES256");
+        final boolean[] pooledFlags = {false, true};
+        final String[] working = {AES_ALGORITHM + "::random", AES_ALGORITHM + ":1000:random"};
+        for (int w = 0; w < working.length; w++) {
+            setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_DEFAULT, null, null, working[w]);
+            for (int p = 0; p < pooledFlags.length; p++) {
+                final Iterator<Vector> iter = vectors.keySet().iterator();
+                while (iter.hasNext()) {
+                    final Vector v = iter.next();
+                    final Target target = v.configure(newTarget(pooledFlags[p], v.type), false, null);
+                    final int decryptions = (pooledFlags[p] ? POOL_SIZE : 1);
+                    for (int i = 0; i < decryptions; i++) {
+                        assertTrue(v.id + " " + working[w],
+                                target.sameMessage(v.plaintext, target.decrypt(v.ciphertext)));
+                    }
+                    // Round trip with the primary (DES, no IV)
+                    final Object encrypted = target.encrypt(v.plaintext);
+                    assertTrue(v.id, target.sameMessage(v.plaintext, target.decrypt(encrypted)));
+                    final Target des = v.configure(newTarget(false, v.type), false, LEGACY_ALGORITHM);
+                    assertTrue(v.id, des.sameMessage(v.plaintext, des.decrypt(encrypted)));
+                }
+            }
+        }
+
+        // Negative control: the AES entry inheriting the primary's NoIvGenerator
+        setPBEProfileProperties(CryptoPolicy.PROFILE_PBE_DEFAULT, null, null, AES_ALGORITHM);
+        final Iterator<Vector> iter = vectors.keySet().iterator();
+        while (iter.hasNext()) {
+            final Vector v = iter.next();
+            final Target target = v.configure(newTarget(false, v.type), false, null);
+            assertFalse(v.id, decrypts(target, v.ciphertext, v.plaintext));
         }
     }
 
