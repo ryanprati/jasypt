@@ -26,6 +26,7 @@ import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
 import java.util.logging.Handler;
@@ -805,4 +806,106 @@ public class CryptoPolicyTest extends TestCase {
     }
 
 
+    // ---------------------------------------------------------------------
+    // Legacy entries with an IV generator component
+    // ---------------------------------------------------------------------
+
+    public void testParseLegacyIvGenerator() {
+        final List<AlgorithmProfile.LegacyAlgorithm> legacy = CryptoPolicy.parseLegacy(
+                "A::none, B:1000:random, C:1000, D, E : 20 : RANDOM , F: :None");
+        assertEquals(6, legacy.size());
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("A", null, "none"), legacy.get(0));
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("B", Integer.valueOf(1000), "random"), legacy.get(1));
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("C", Integer.valueOf(1000)), legacy.get(2));
+        assertNull(legacy.get(2).getIvGenerator());
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("D", null), legacy.get(3));
+        assertNull(legacy.get(3).getIvGenerator());
+        // Components are trimmed and the IV generator is case-insensitive
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("E", Integer.valueOf(20), "random"), legacy.get(4));
+        assertEquals(new AlgorithmProfile.LegacyAlgorithm("F", null, "none"), legacy.get(5));
+    }
+
+
+    public void testParseLegacyIvGeneratorMalformed() {
+        final String[] malformed = {
+            // invalid IV generator values
+            "A:1000:", "A::", "A:1000:fixed", "A::nonee", "A::true", "A:: ",
+            // too many components
+            "A:1000:none:x", "A:::none", "A:1000:none:", "A::none:random",
+            // other components still validated when an IV generator is present
+            "::none", ":1000:random", "A:0:none", "A:-1:random", "A:x:none",
+            // an empty iteration count only before an IV generator
+            "A:", "A: "
+        };
+        for (int i = 0; i < malformed.length; i++) {
+            try {
+                CryptoPolicy.parseLegacy("PBEWithMD5AndDES, " + malformed[i]);
+                fail("IllegalArgumentException expected for " + malformed[i]);
+            } catch (IllegalArgumentException e) {
+                assertTrue(e.getMessage(), e.getMessage().indexOf(malformed[i].trim()) >= 0);
+            }
+        }
+    }
+
+
+    public void testInvalidLegacyIvGeneratorRejectedNamingKeyAndSource() {
+        this.sys.setProperty("jasypt.crypto.pbe.default.legacy", "PBEWithMD5AndDES:1000:fixed");
+        assertInvalid(this.policy, "pbe.default",
+                new String[] {"legacy", "PBEWithMD5AndDES:1000:fixed", "system property \"jasypt.crypto.pbe.default.legacy\"",
+                    "none", "random"});
+        this.sys.remove("jasypt.crypto.pbe.default.legacy");
+        this.env.setProperty("JASYPT_CRYPTO_PBE_BASIC_LEGACY", "PBEWithMD5AndDES:1000:none:x");
+        assertInvalid(this.policy, "pbe.basic",
+                new String[] {"legacy", "PBEWithMD5AndDES:1000:none:x", "environment variable \"JASYPT_CRYPTO_PBE_BASIC_LEGACY\"",
+                    "too many components"});
+    }
+
+
+    public void testLegacyIvGeneratorAcceptedByPbeProfiles() {
+        final Iterator<String> names = CryptoPolicy.getProfileNames().iterator();
+        int checked = 0;
+        while (names.hasNext()) {
+            final String name = names.next();
+            if (!name.startsWith("pbe.")) {
+                continue;
+            }
+            this.file.setProperty("jasypt.crypto." + name + ".legacy", "PBEWithMD5AndDES::none, X:5:random, Y");
+            final List<AlgorithmProfile.LegacyAlgorithm> legacy = this.policy.getProfile(name).getLegacyAlgorithms();
+            assertEquals(name, 3, legacy.size());
+            assertEquals(name, "none", legacy.get(0).getIvGenerator());
+            assertEquals(name, "random", legacy.get(1).getIvGenerator());
+            assertNull(name, legacy.get(2).getIvGenerator());
+            checked++;
+        }
+        assertEquals(4, checked);
+    }
+
+
+    public void testLegacyIvGeneratorRejectedByProfilesWithoutIv() {
+        final Iterator<String> names = CryptoPolicy.getProfileNames().iterator();
+        int checked = 0;
+        while (names.hasNext()) {
+            final String name = names.next();
+            if (!name.startsWith("digest.") && !name.startsWith("password.")) {
+                continue;
+            }
+            final String[] values = {"MD5::none", "SHA-1, MD5:1000:random"};
+            for (int i = 0; i < values.length; i++) {
+                final Properties source = (i == 0 ? this.sys : this.env);
+                final String key = (i == 0 ? "jasypt.crypto." + name + ".legacy"
+                        : CryptoPolicy.toEnvironmentVariableName(name, "legacy"));
+                source.setProperty(key, values[i]);
+                assertInvalid(this.policy, name, new String[] {
+                    "legacy", values[i], "IV generator", "\"" + key + "\""
+                });
+                source.remove(key);
+            }
+            // Entries without IV generator are still accepted
+            this.sys.setProperty("jasypt.crypto." + name + ".legacy", "MD5:1000, SHA-1");
+            assertEquals(name, 2, this.policy.getProfile(name).getLegacyAlgorithms().size());
+            this.sys.remove("jasypt.crypto." + name + ".legacy");
+            checked++;
+        }
+        assertEquals(9, checked);
+    }
 }

@@ -22,6 +22,8 @@ package org.jasypt.spring3.xml.encryption;
 import java.beans.Statement;
 import java.security.Provider;
 
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
 import org.jasypt.digest.ByteDigester;
 import org.jasypt.digest.PooledByteDigester;
 import org.jasypt.digest.PooledStringDigester;
@@ -37,6 +39,32 @@ import org.springframework.beans.factory.InitializingBean;
  * <p>
  *   Factory bean for creating digester objects from the <tt>encryption</tt> namespace
  *   elements. <strong>Do not use directly</strong>.
+ * </p>
+ * <p>
+ *   Since 1.9.4, the <tt>profile</tt> attribute (property <tt>profile</tt>) selects
+ *   the {@link CryptoPolicy} profile that supplies the default settings of the
+ *   created digester (only <tt>digest.*</tt> and <tt>password.*</tt> profiles,
+ *   for example <tt>password.strong</tt>).
+ *   The profile is applied with the digester's own <tt>setProfile</tt> method, so it
+ *   only supplies defaults: explicitly set attributes (<tt>algorithm</tt>, <tt>iterations</tt>,
+ *   <tt>salt-size-bytes</tt>, <tt>string-output-type</tt>...)
+ *   and the <tt>config-bean</tt> always take precedence over it, and the profile
+ *   values can be overridden externally (system properties, environment variables,
+ *   <tt>jasypt-crypto.properties</tt>). The profile name is validated and resolved
+ *   through {@link CryptoPolicy} when the object is created, so an unknown name, a
+ *   profile of the wrong kind or an invalid configured profile value makes the bean
+ *   creation fail with an <tt>IllegalArgumentException</tt> (or an
+ *   <tt>EncryptionInitializationException</tt> for invalid configured values).
+ * </p>
+ * <p>
+ *   Since 1.9.4, the <tt>crypto-provider</tt> attribute (property
+ *   <tt>cryptoProvider</tt>) references a {@link CryptoProvider} bean that the
+ *   created digester uses for all its cryptographic primitives, with precedence over
+ *   the <tt>CryptoProvider</tt> of the <tt>config-bean</tt> and over the global default
+ *   provider.
+ * </p>
+ * <p>
+ *   When neither is specified, the created object behaves exactly as before.
  * </p>
  * 
  * @since 1.9.0
@@ -100,6 +128,12 @@ public final class DigesterFactoryBean
     
     private boolean suffixSet = false;
     private String suffix = null;
+
+    private boolean profileSet = false;
+    private String profile = null;
+
+    private boolean cryptoProviderSet = false;
+    private CryptoProvider cryptoProvider = null;
 
     
     
@@ -214,6 +248,32 @@ public final class DigesterFactoryBean
     }
 
 
+    /**
+     * Sets the name of the {@link CryptoPolicy} profile (<tt>digest.*</tt> or
+     * <tt>password.*</tt>) that supplies the default settings of the created
+     * digester.
+     *
+     * @param profile the profile name.
+     * @since 1.9.4
+     */
+    public void setProfile(final String profile) {
+        this.profile = profile;
+        this.profileSet = true;
+    }
+
+
+    /**
+     * Sets the {@link CryptoProvider} to be used by the created digester.
+     *
+     * @param cryptoProvider the crypto provider.
+     * @since 1.9.4
+     */
+    public void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.cryptoProvider = cryptoProvider;
+        this.cryptoProviderSet = true;
+    }
+
+
 
     public final void afterPropertiesSet() throws Exception {
         if (this.singleton) {
@@ -266,6 +326,23 @@ public final class DigesterFactoryBean
             
         }
         
+        if (this.profileSet && this.profile != null) {
+            CryptoPolicyProfiles.validateDigesterProfile(this.profile);
+            final Statement st = 
+                    new Statement(
+                            digester, 
+                            "setProfile", 
+                            new Object[] { this.profile });
+            st.execute();
+        }
+        if (this.cryptoProviderSet && this.cryptoProvider != null) {
+            final Statement st = 
+                    new Statement(
+                            digester, 
+                            "setCryptoProvider", 
+                            new Object[] { this.cryptoProvider });
+            st.execute();
+        }
         if (this.algorithmSet) {
             final Statement st = 
                     new Statement(

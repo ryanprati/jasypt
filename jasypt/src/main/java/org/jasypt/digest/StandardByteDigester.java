@@ -782,10 +782,31 @@ public final class StandardByteDigester implements ByteDigester {
         if (isInitialized()) {
             throw new AlreadyInitializedException();
         }
+        validateLegacyAlgorithms(legacyAlgorithms);
         this.legacyAlgorithms = 
             Collections.unmodifiableList(
                     new ArrayList<AlgorithmProfile.LegacyAlgorithm>(legacyAlgorithms));
         this.legacyAlgorithmsSet = true;
+    }
+
+
+    /*
+     * Digesters have no IV: a legacy entry with an IV generator component
+     * (algorithm:iterations:ivGenerator, meaningful for PBE profiles only) is
+     * rejected rather than silently ignored. CryptoPolicy already rejects it
+     * for digest/password profiles; this covers every other path.
+     */
+    private static void validateLegacyAlgorithms(
+            final List<AlgorithmProfile.LegacyAlgorithm> legacyAlgorithms) {
+        for (int i = 0; i < legacyAlgorithms.size(); i++) {
+            final AlgorithmProfile.LegacyAlgorithm legacyAlgorithm = legacyAlgorithms.get(i);
+            if (legacyAlgorithm.hasIvGenerator()) {
+                throw new EncryptionInitializationException(
+                        "Legacy entry \"" + legacyAlgorithm + "\" has an IV generator " +
+                        "component, which only applies to PBE encryptors; digester legacy " +
+                        "entries are algorithm[:iterations]");
+            }
+        }
     }
 
 
@@ -1125,6 +1146,7 @@ public final class StandardByteDigester implements ByteDigester {
                 this.useSalt = (this.saltSizeBytes > 0);
             }
             if (!this.legacyAlgorithmsSet) {
+                validateLegacyAlgorithms(profile.getLegacyAlgorithms());
                 this.legacyAlgorithms = profile.getLegacyAlgorithms();
             }
             

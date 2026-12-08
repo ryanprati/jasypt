@@ -196,4 +196,82 @@ public class AlgorithmProfileTest extends TestCase {
         assertEquals("A", a3.toString());
     }
 
+
+    public void testLegacyAlgorithmIvGenerator() {
+        final AlgorithmProfile.LegacyAlgorithm none =
+            new AlgorithmProfile.LegacyAlgorithm("PBEWithMD5AndDES", null, AlgorithmProfile.IV_GENERATOR_NONE);
+        assertEquals("PBEWithMD5AndDES", none.getAlgorithm());
+        assertNull(none.getIterations());
+        assertFalse(none.hasIterations());
+        assertEquals("none", none.getIvGenerator());
+        assertTrue(none.hasIvGenerator());
+
+        final AlgorithmProfile.LegacyAlgorithm random =
+            new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000), AlgorithmProfile.IV_GENERATOR_RANDOM);
+        assertEquals(Integer.valueOf(1000), random.getIterations());
+        assertEquals("random", random.getIvGenerator());
+
+        // The 2-argument constructor gives no IV generator (inherit the primary's)
+        final AlgorithmProfile.LegacyAlgorithm inherit = new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000));
+        assertNull(inherit.getIvGenerator());
+        assertFalse(inherit.hasIvGenerator());
+        assertEquals(inherit, new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000), null));
+    }
+
+
+    public void testLegacyAlgorithmInvalidIvGeneratorRejected() {
+        final String[] invalid = {"", "NONE", "fixed", " none"};
+        for (int i = 0; i < invalid.length; i++) {
+            try {
+                new AlgorithmProfile.LegacyAlgorithm("A", null, invalid[i]);
+                fail("IllegalArgumentException expected for [" + invalid[i] + "]");
+            } catch (IllegalArgumentException e) {
+                // expected
+            }
+        }
+    }
+
+
+    public void testLegacyAlgorithmEqualsHashCodeToString() {
+        final AlgorithmProfile.LegacyAlgorithm a = new AlgorithmProfile.LegacyAlgorithm("A", null, "none");
+        final AlgorithmProfile.LegacyAlgorithm b = new AlgorithmProfile.LegacyAlgorithm("A", null, "none");
+        assertEquals(a, b);
+        assertEquals(a.hashCode(), b.hashCode());
+        assertFalse(a.equals(new AlgorithmProfile.LegacyAlgorithm("A", null, "random")));
+        assertFalse(a.equals(new AlgorithmProfile.LegacyAlgorithm("A", null)));
+        assertFalse(new AlgorithmProfile.LegacyAlgorithm("A", null).equals(a));
+        assertFalse(a.equals(new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1), "none")));
+        // Entries without IV generator keep their previous hash code
+        assertEquals(31 * "A".hashCode() + Integer.valueOf(7).hashCode(),
+                new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(7)).hashCode());
+
+        assertEquals("A", new AlgorithmProfile.LegacyAlgorithm("A", null).toString());
+        assertEquals("A:1000", new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000)).toString());
+        assertEquals("A::none", a.toString());
+        assertEquals("A:1000:random",
+                new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000), "random").toString());
+
+        // The text form parses back to an equal entry
+        final AlgorithmProfile.LegacyAlgorithm[] entries = {
+            new AlgorithmProfile.LegacyAlgorithm("A", null),
+            new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000)),
+            a,
+            new AlgorithmProfile.LegacyAlgorithm("A", Integer.valueOf(1000), "random")
+        };
+        for (int i = 0; i < entries.length; i++) {
+            assertEquals(entries[i], CryptoPolicy.parseLegacy(entries[i].toString()).get(0));
+        }
+    }
+
+
+    public void testProfileEqualityConsidersLegacyIvGenerator() {
+        final List<AlgorithmProfile.LegacyAlgorithm> inherit = new ArrayList<AlgorithmProfile.LegacyAlgorithm>();
+        inherit.add(new AlgorithmProfile.LegacyAlgorithm("PBEWithMD5AndDES", null));
+        final List<AlgorithmProfile.LegacyAlgorithm> none = new ArrayList<AlgorithmProfile.LegacyAlgorithm>();
+        none.add(new AlgorithmProfile.LegacyAlgorithm("PBEWithMD5AndDES", null, "none"));
+        final AlgorithmProfile p1 = sample().toBuilder().legacyAlgorithms(inherit).build();
+        final AlgorithmProfile p2 = sample().toBuilder().legacyAlgorithms(none).build();
+        assertFalse(p1.equals(p2));
+        assertTrue(p2.toString().indexOf("legacy=[PBEWithMD5AndDES::none]") >= 0);
+    }
 }

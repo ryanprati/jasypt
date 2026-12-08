@@ -1,0 +1,50 @@
+# =============================================================================
+#
+#   Copyright (c) 2007-2010, The JASYPT team (http://www.jasypt.org)
+#
+#   Licensed under the Apache License, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#   Unless required by applicable law or agreed to in writing, software
+#   distributed under the License is distributed on an "AS IS" BASIS,
+#   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#   See the License for the specific language governing permissions and
+#   limitations under the License.
+#
+# =============================================================================
+#
+# forbiddenapis signatures: build-time guard against bypassing the
+# org.jasypt.crypto.CryptoProvider SPI.
+#
+# Production code outside the org.jasypt.crypto package must not obtain JCA
+# primitives, PBE parameter specs or algorithm lists directly. It must go
+# through CryptoProviders.getDefault() (or an instance's setCryptoProvider
+# override) instead, so that provider swaps and CryptoPolicy profiles apply.
+#
+# This file is enforced by de.thetaphi:forbiddenapis (goal "check", phase
+# "verify") in jasypt/pom.xml, where only org/jasypt/crypto/*.class is
+# excluded, and in every integration module POM, which consumes it as the
+# org.jasypt:jasypt:<version>:crypto-signatures@txt artifact attached by the
+# core build.
+#
+# "(**)" matches every overload of the method (or every constructor for
+# "<init>").
+# =============================================================================
+
+@defaultMessage Obtain JCA primitives only through org.jasypt.crypto.CryptoProvider (CryptoProviders.getDefault() or the instance's setCryptoProvider override); direct JCA lookups are allowed only inside org.jasypt.crypto
+
+javax.crypto.Cipher#getInstance(**)
+javax.crypto.SecretKeyFactory#getInstance(**)
+java.security.MessageDigest#getInstance(**)
+java.security.SecureRandom#getInstance(**)
+java.security.Security#getAlgorithms(**)
+javax.crypto.spec.PBEParameterSpec#<init>(**)
+
+# Defense in depth: primitives jasypt does not use today, but which must also
+# be routed through the provider SPI if they are ever needed.
+javax.crypto.Mac#getInstance(**)
+javax.crypto.KeyGenerator#getInstance(**)
+java.security.KeyPairGenerator#getInstance(**)

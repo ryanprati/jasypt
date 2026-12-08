@@ -41,6 +41,15 @@ import org.springframework.security.web.authentication.rememberme.InvalidCookieE
  * (username + ":" + expiry time + ":" + password + ":" + key).
  * </p>
  * <p>
+ * The signature digest is computed by the injected <tt>StringDigester</tt>,
+ * so its algorithm, iterations and salt come from that digester's own
+ * <tt>org.jasypt.crypto.CryptoPolicy</tt> profile (<tt>digest.default</tt>
+ * for a <tt>org.jasypt.digest.StandardStringDigester</tt> with no explicit
+ * configuration, or the profile it was given) and its primitives from the
+ * <tt>org.jasypt.crypto.CryptoProvider</tt>. This class has no fallback
+ * digester and performs no cryptography of its own.
+ * </p>
+ * <p>
  * This class is <i>thread-safe</i>
  * </p>
  * 

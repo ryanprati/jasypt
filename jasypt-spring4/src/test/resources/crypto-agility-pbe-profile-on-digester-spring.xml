@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns:encryption="http://www.jasypt.org/schema/encryption"
+    xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans-4.0.xsd
+        http://www.jasypt.org/schema/encryption
+        http://www.jasypt.org/schema/encryption/jasypt-spring4-encryption-1.xsd">
+
+  <!-- Used by CryptoAgilityNamespaceTest: a PBE profile on a digester must fail the context startup -->
+  <encryption:string-digester id="pbeProfileDigester" profile="pbe.strong"/>
+
+</beans>

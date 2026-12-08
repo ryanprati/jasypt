@@ -116,15 +116,31 @@ import org.jasypt.salt.SaltGenerator;
  * </p>
  * <p>
  * Since 1.9.4, the profile's <tt>legacy</tt> key (a comma-separated list of
- * <tt>algorithm[:iterations]</tt> entries, empty by default) allows
- * algorithm rotation: <tt>decrypt(...)</tt> first tries the primary
+ * <tt>algorithm[:iterations[:ivGenerator]]</tt> entries, empty by default)
+ * allows algorithm rotation: <tt>decrypt(...)</tt> first tries the primary
  * configuration and, only if it fails with an
  * {@link EncryptionOperationNotPossibleException}, tries each legacy entry
  * in order, with the same password, salt generator, IV generator, security
  * provider and crypto provider (and the entry's iteration count, or the
- * primary one if the entry has none). If every attempt fails, the
- * original exception is thrown. With an empty list the decryption code path
- * is unchanged. <tt>encrypt(...)</tt> always uses the primary configuration.
+ * primary one if the entry has none or an empty one). If every attempt
+ * fails, the original exception is thrown. With an empty list the
+ * decryption code path is unchanged. <tt>encrypt(...)</tt> always uses the
+ * primary configuration.
+ * </p>
+ * <p>
+ * An entry's optional <tt>ivGenerator</tt> component (<tt>none</tt> or
+ * <tt>random</tt>) replaces, for that entry only, the IV generator of the
+ * primary configuration with a {@link NoIvGenerator} or a
+ * {@link RandomIvGenerator} (driven by the <tt>random.iv</tt> profile and
+ * the same crypto provider, like the default one). It is needed when the
+ * rotation changes the IV layout: for example, after rotating to
+ * <tt>PBEWithHMACSHA512AndAES_256</tt> with <tt>ivGenerator=random</tt>,
+ * data encrypted with the built-in <tt>PBEWithMD5AndDES</tt> (no IV) is
+ * decrypted by the entry <tt>PBEWithMD5AndDES::none</tt>, while the entry
+ * <tt>PBEWithMD5AndDES</tt> would read part of it as an IV. The
+ * <tt>SecureRandom</tt> of a <tt>random</tt> entry is obtained when this
+ * encryptor is initialized, so an unavailable <tt>random.iv</tt> algorithm
+ * makes initialization fail, as for a primary <tt>ivGenerator=random</tt>.
  * </p>
  * <p>
  * Password retention: legacy encryptors are initialized lazily (on their
@@ -909,16 +925,21 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 }
             }
             
+            // Crypto provider of the default generators (salt, IV, and the IV
+            // generators of legacy entries): a custom crypto provider is the
+            // only one consulted (null: the default provider, exactly as the
+            // no-arg constructors)
+            final CryptoProvider defaultGeneratorCryptoProvider =
+                (customCryptoProvider ? this.cryptoProvider : null);
+            
             /*
              * If the encryptor was not set a salt generator in any way,
              * it is time to apply its default value.
              */
             if (this.saltGenerator == null) {
-                // A custom crypto provider is the only one consulted
-                // (null: the default provider, exactly as the no-arg constructor)
                 this.saltGenerator = new RandomSaltGenerator(
                         CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_SALT).getSecureRandomAlgorithm(),
-                        (customCryptoProvider ? this.cryptoProvider : null));
+                        defaultGeneratorCryptoProvider);
             }
 
             /*
@@ -927,13 +948,8 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
              * backwards compatibility) or a random IV generator (ivGenerator=random).
              */
             if (this.ivGenerator == null) {
-                if (AlgorithmProfile.IV_GENERATOR_RANDOM.equals(profile.getIvGenerator())) {
-                    this.ivGenerator = new RandomIvGenerator(
-                            CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_IV).getSecureRandomAlgorithm(),
-                            (customCryptoProvider ? this.cryptoProvider : null));
-                } else {
-                    this.ivGenerator = new NoIvGenerator();
-                }
+                this.ivGenerator = createDefaultIvGenerator(
+                        profile.getIvGenerator(), defaultGeneratorCryptoProvider);
             }
             
             StandardPBEByteEncryptor[] legacyEncryptorsToBeSet = null;
@@ -950,7 +966,8 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 // created before it is cleaned. They are initialized lazily,
                 // so each keeps its own password copy until it is first used
                 // (see the class Javadoc).
-                legacyEncryptorsToBeSet = createLegacyEncryptors();
+                legacyEncryptorsToBeSet = 
+                    createLegacyEncryptors(defaultGeneratorCryptoProvider);
                 
                 // Normalize password to NFC form
                 final char[] normalizedPassword = Normalizer.normalizeToNfc(this.password);
@@ -1042,15 +1059,41 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
 
 
     /*
+     * Creates the IV generator used when none was set explicitly or by the
+     * config, for an IV generator type (profile key "ivGenerator", or the
+     * IV generator component of a legacy entry): a RandomIvGenerator driven
+     * by the random.iv profile for "random", a NoIvGenerator otherwise (the
+     * built-in value of pbe.default, which maintains backwards compatibility).
+     * The crypto provider is the custom one of this encryptor, or null for
+     * the default provider.
+     */
+    private static IvGenerator createDefaultIvGenerator(final String ivGeneratorType,
+            final CryptoProvider cryptoProviderOrNull) {
+        if (AlgorithmProfile.IV_GENERATOR_RANDOM.equals(ivGeneratorType)) {
+            return new RandomIvGenerator(
+                    CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_IV).getSecureRandomAlgorithm(),
+                    cryptoProviderOrNull);
+        }
+        return new NoIvGenerator();
+    }
+
+
+    /*
      * Creates one uninitialized encryptor per legacy algorithm, sharing the
      * password, salt generator, IV generator, security provider and crypto
-     * provider of this one. Returns null if there are no legacy algorithms.
-     * Must be called from initialize(), once the configuration has been
-     * resolved and before the password is cleaned. Each legacy encryptor
-     * keeps its own password copy until its lazy initialization (first
-     * decryption fallback), which cleans it.
+     * provider of this one. An entry with an IV generator component
+     * (algorithm:iterations:ivGenerator) gets its own IV generator of that
+     * type instead of this one's, created like this encryptor's default one
+     * (with the same crypto provider), so that data with a different IV
+     * layout (for example no IV, after rotating to a random-IV algorithm)
+     * can still be decrypted. Returns null if there are no legacy
+     * algorithms. Must be called from initialize(), once the configuration
+     * has been resolved and before the password is cleaned. Each legacy
+     * encryptor keeps its own password copy until its lazy initialization
+     * (first decryption fallback), which cleans it.
      */
-    private StandardPBEByteEncryptor[] createLegacyEncryptors() {
+    private StandardPBEByteEncryptor[] createLegacyEncryptors(
+            final CryptoProvider defaultGeneratorCryptoProvider) {
         
         if (this.legacyAlgorithms == null || this.legacyAlgorithms.isEmpty()) {
             return null;
@@ -1074,6 +1117,10 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                     legacyAlgorithm.hasIterations()? 
                             legacyAlgorithm.getIterations().intValue() : 
                             this.keyObtentionIterations);
+            if (legacyAlgorithm.hasIvGenerator()) {
+                encryptor.setIvGenerator(createDefaultIvGenerator(
+                        legacyAlgorithm.getIvGenerator(), defaultGeneratorCryptoProvider));
+            }
             encryptor.setLegacyAlgorithms(noLegacyAlgorithms);
             
             encryptors[i] = encryptor;

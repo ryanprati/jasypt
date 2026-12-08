@@ -44,6 +44,8 @@ final class EncryptorBeanDefinitionParser extends AbstractEncryptionBeanDefiniti
     private static final String PARAM_SALT_GENERATOR_BEAN = "salt-generator-bean";
     private static final String PARAM_IV_GENERATOR_BEAN = "iv-generator-bean";
     private static final String PARAM_STRING_OUTPUT_TYPE = "string-output-type"; 
+    private static final String PARAM_PROFILE = "profile";
+    private static final String PARAM_CRYPTO_PROVIDER = "crypto-provider";
     
     
     private final int encryptorType;
@@ -75,6 +77,8 @@ final class EncryptorBeanDefinitionParser extends AbstractEncryptionBeanDefiniti
         processStringAttribute(element, builder, PARAM_PROVIDER_NAME, "providerName");
         processBeanAttribute(element, builder, PARAM_SALT_GENERATOR_BEAN, "saltGenerator");
         processBeanAttribute(element, builder, PARAM_IV_GENERATOR_BEAN, "ivGenerator");
+        processStringAttribute(element, builder, PARAM_PROFILE, "profile");
+        processBeanAttribute(element, builder, PARAM_CRYPTO_PROVIDER, "cryptoProvider");
         
         processStringAttribute(element, builder, PARAM_STRING_OUTPUT_TYPE, "stringOutputType");
     

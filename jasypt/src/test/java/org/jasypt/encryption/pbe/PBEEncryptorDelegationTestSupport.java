@@ -57,6 +57,9 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
 
     protected static final String STRONG_ALGORITHM = "PBEWithMD5AndTripleDES";
 
+    /** PBKDF2-HMAC-SHA512 + AES-256-CBC: 16-byte salt and (random) IV. */
+    protected static final String AES_ALGORITHM = "PBEWithHMACSHA512AndAES_256";
+
 
     protected static final int POOL_SIZE = 4;
 
@@ -159,6 +162,22 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         } else {
             System.setProperty(name, value);
         }
+    }
+
+
+    /**
+     * Configures a PBE profile through system properties (restored in
+     * tearDown): algorithm, ivGenerator and legacy keys; a null value
+     * clears the key.
+     */
+    protected void setPBEProfileProperties(final String profileName, final String algorithm,
+            final String ivGenerator, final String legacy) {
+        setSystemProperty(CryptoPolicy.toSystemPropertyName(profileName, CryptoPolicy.KEY_ALGORITHM),
+                algorithm);
+        setSystemProperty(CryptoPolicy.toSystemPropertyName(profileName, CryptoPolicy.KEY_IV_GENERATOR),
+                ivGenerator);
+        setSystemProperty(CryptoPolicy.toSystemPropertyName(profileName, CryptoPolicy.KEY_LEGACY),
+                legacy);
     }
 
 
@@ -322,8 +341,19 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
      * @return a new instance with password {@link #PASSWORD}.
      */
     protected static Subject util(final String cls) {
+        return util(cls, PASSWORD);
+    }
+
+
+    /**
+     * @param cls the simple name of a util text / binary / numeric
+     *        encryptor (for example <tt>AES256TextEncryptor</tt>).
+     * @param password the password (for example a golden vector's).
+     * @return a new instance with the given password.
+     */
+    protected static Subject util(final String cls, final String password) {
         if (cls.endsWith("BinaryEncryptor")) {
-            final BinaryEncryptor e = GoldenVectorFactory.binaryEncryptor(cls, PASSWORD);
+            final BinaryEncryptor e = GoldenVectorFactory.binaryEncryptor(cls, password);
             return new Subject(cls) {
                 Object message() { return "A byte message".getBytes(); }
                 Object encrypt(final Object m) { return e.encrypt((byte[]) m); }
@@ -331,7 +361,7 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
             };
         }
         if (cls.endsWith("TextEncryptor")) {
-            final TextEncryptor e = GoldenVectorFactory.textEncryptor(cls, PASSWORD);
+            final TextEncryptor e = GoldenVectorFactory.textEncryptor(cls, password);
             return new Subject(cls) {
                 Object message() { return "A string message"; }
                 Object encrypt(final Object m) { return e.encrypt((String) m); }
@@ -339,14 +369,14 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
             };
         }
         if (cls.endsWith("IntegerNumberEncryptor")) {
-            final IntegerNumberEncryptor e = GoldenVectorFactory.integerEncryptor(cls, PASSWORD);
+            final IntegerNumberEncryptor e = GoldenVectorFactory.integerEncryptor(cls, password);
             return new Subject(cls) {
                 Object message() { return new BigInteger("-12345678901234567890"); }
                 Object encrypt(final Object m) { return e.encrypt((BigInteger) m); }
                 Object decrypt(final Object m) { return e.decrypt((BigInteger) m); }
             };
         }
-        final DecimalNumberEncryptor e = GoldenVectorFactory.decimalEncryptor(cls, PASSWORD);
+        final DecimalNumberEncryptor e = GoldenVectorFactory.decimalEncryptor(cls, password);
         return new Subject(cls) {
             Object message() { return new BigDecimal("-1234567890.0987654321"); }
             Object encrypt(final Object m) { return e.encrypt((BigDecimal) m); }
@@ -385,7 +415,7 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
      *         false if it fails or gives a different value (wrong key that
      *         happened to pass the padding check).
      */
-    protected static boolean decrypts(final Target target, final Object encrypted,
+    protected static boolean decrypts(final Subject target, final Object encrypted,
             final Object expected) {
         try {
             return target.sameMessage(expected, target.decrypt(encrypted));

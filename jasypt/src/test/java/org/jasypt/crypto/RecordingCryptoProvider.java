@@ -163,6 +163,20 @@ public class RecordingCryptoProvider implements CryptoProvider {
 
     /**
      * @param method the method name (see constants).
+     * @return the algorithms requested through that method, in order.
+     */
+    public List<String> getRequestedAlgorithms(final String method) {
+        final List<String> result = new ArrayList<String>();
+        final Iterator<Call> iter = getCalls(method).iterator();
+        while (iter.hasNext()) {
+            result.add(iter.next().getAlgorithm());
+        }
+        return result;
+    }
+
+
+    /**
+     * @param method the method name (see constants).
      * @return the number of recorded calls to that method.
      */
     public int countCalls(final String method) {

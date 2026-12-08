@@ -89,11 +89,21 @@ public final class AlgorithmProfile {
     /**
      * <p>
      * Immutable entry of the legacy (fallback) list of a profile: an
-     * algorithm and, optionally, an iteration count. When the iteration count
-     * is not specified, the iteration count of the profile applies.
+     * algorithm and, optionally, an iteration count and an IV generator
+     * type. When the iteration count is not specified, the iteration count
+     * of the profile applies; when the IV generator type is not specified,
+     * the IV generator of the profile (or of the primary encryptor) applies.
      * </p>
      * <p>
-     * The text form is <tt>algorithm</tt> or <tt>algorithm:iterations</tt>.
+     * The text form is <tt>algorithm</tt>, <tt>algorithm:iterations</tt>,
+     * <tt>algorithm:iterations:ivGenerator</tt> or
+     * <tt>algorithm::ivGenerator</tt> (empty iteration count: the profile's
+     * one applies), where <tt>ivGenerator</tt> is {@link #IV_GENERATOR_NONE}
+     * or {@link #IV_GENERATOR_RANDOM}. The IV generator type is only
+     * meaningful for PBE (<tt>pbe.*</tt>) profiles: it lets a legacy entry
+     * decrypt data whose IV layout differs from the primary configuration's
+     * (for example <tt>PBEWithMD5AndDES::none</tt> after rotating to an AES
+     * algorithm with <tt>ivGenerator=random</tt>).
      * </p>
      *
      * @since 1.9.4
@@ -102,6 +112,21 @@ public final class AlgorithmProfile {
 
         private final String algorithm;
         private final Integer iterations;
+        private final String ivGenerator;
+
+        /**
+         * <p>
+         * Creates a legacy entry without IV generator type (the IV generator
+         * of the primary configuration applies).
+         * </p>
+         *
+         * @param algorithm the algorithm (not <tt>null</tt>).
+         * @param iterations the iteration count, or <tt>null</tt> to use the
+         *        iteration count of the profile.
+         */
+        public LegacyAlgorithm(final String algorithm, final Integer iterations) {
+            this(algorithm, iterations, null);
+        }
 
         /**
          * <p>
@@ -111,14 +136,30 @@ public final class AlgorithmProfile {
          * @param algorithm the algorithm (not <tt>null</tt>).
          * @param iterations the iteration count, or <tt>null</tt> to use the
          *        iteration count of the profile.
+         * @param ivGenerator the IV generator type ({@link #IV_GENERATOR_NONE}
+         *        or {@link #IV_GENERATOR_RANDOM}), or <tt>null</tt> to use the
+         *        IV generator of the primary configuration.
+         * @throws IllegalArgumentException if the algorithm is <tt>null</tt>
+         *         or the IV generator type is not <tt>null</tt>,
+         *         {@link #IV_GENERATOR_NONE} or {@link #IV_GENERATOR_RANDOM}.
+         * @since 1.9.4
          */
-        public LegacyAlgorithm(final String algorithm, final Integer iterations) {
+        public LegacyAlgorithm(final String algorithm, final Integer iterations,
+                final String ivGenerator) {
             super();
             if (algorithm == null) {
                 throw new IllegalArgumentException("Legacy algorithm cannot be null");
             }
+            if (ivGenerator != null
+                    && !IV_GENERATOR_NONE.equals(ivGenerator)
+                    && !IV_GENERATOR_RANDOM.equals(ivGenerator)) {
+                throw new IllegalArgumentException(
+                        "Legacy IV generator must be \"" + IV_GENERATOR_NONE + "\" or \"" +
+                        IV_GENERATOR_RANDOM + "\", but was \"" + ivGenerator + "\"");
+            }
             this.algorithm = algorithm;
             this.iterations = iterations;
+            this.ivGenerator = ivGenerator;
         }
 
         /**
@@ -143,6 +184,24 @@ public final class AlgorithmProfile {
             return this.iterations != null;
         }
 
+        /**
+         * @return the IV generator type ({@link #IV_GENERATOR_NONE} or
+         *         {@link #IV_GENERATOR_RANDOM}), or <tt>null</tt> if the IV
+         *         generator of the primary configuration applies.
+         * @since 1.9.4
+         */
+        public String getIvGenerator() {
+            return this.ivGenerator;
+        }
+
+        /**
+         * @return whether an IV generator type was specified.
+         * @since 1.9.4
+         */
+        public boolean hasIvGenerator() {
+            return this.ivGenerator != null;
+        }
+
         public boolean equals(final Object obj) {
             if (this == obj) {
                 return true;
@@ -152,23 +211,34 @@ public final class AlgorithmProfile {
             }
             final LegacyAlgorithm other = (LegacyAlgorithm) obj;
             return this.algorithm.equals(other.algorithm) &&
-                   equal(this.iterations, other.iterations);
+                   equal(this.iterations, other.iterations) &&
+                   equal(this.ivGenerator, other.ivGenerator);
         }
 
         public int hashCode() {
-            return 31 * this.algorithm.hashCode() +
+            final int result = 31 * this.algorithm.hashCode() +
                    (this.iterations == null ? 0 : this.iterations.hashCode());
+            // Unchanged for entries without IV generator type
+            return (this.ivGenerator == null ? result : 31 * result + this.ivGenerator.hashCode());
         }
 
         /**
-         * @return the text form (<tt>algorithm</tt> or
-         *         <tt>algorithm:iterations</tt>).
+         * @return the text form (<tt>algorithm</tt>,
+         *         <tt>algorithm:iterations</tt>,
+         *         <tt>algorithm:iterations:ivGenerator</tt> or
+         *         <tt>algorithm::ivGenerator</tt>), which
+         *         {@link CryptoPolicy#parseLegacy(String)} parses back to an
+         *         equal entry.
          */
         public String toString() {
-            if (this.iterations == null) {
-                return this.algorithm;
+            if (this.ivGenerator == null) {
+                if (this.iterations == null) {
+                    return this.algorithm;
+                }
+                return this.algorithm + ":" + this.iterations;
             }
-            return this.algorithm + ":" + this.iterations;
+            return this.algorithm + ":" + (this.iterations == null ? "" : this.iterations.toString()) +
+                   ":" + this.ivGenerator;
         }
 
     }
