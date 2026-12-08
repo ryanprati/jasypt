@@ -19,8 +19,6 @@
  */
 package org.jasypt.encryption.pbe;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.security.spec.AlgorithmParameterSpec;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -34,12 +32,7 @@ import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.encryption.pbe.config.SimplePBEConfig;
 import org.jasypt.exceptions.EncryptionInitializationException;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
-import org.jasypt.golden.GoldenVectorFactory;
 import org.jasypt.iv.RandomIvGenerator;
-import org.jasypt.util.binary.BinaryEncryptor;
-import org.jasypt.util.numeric.DecimalNumberEncryptor;
-import org.jasypt.util.numeric.IntegerNumberEncryptor;
-import org.jasypt.util.text.TextEncryptor;
 
 
 /**
@@ -72,12 +65,6 @@ public class PBEEncryptorsCryptoProviderRoutingTest
     private static final int SETTER = 1;
     private static final int CONFIG = 2;
     private static final String[] ROUTE_NAMES = { "global default", "setCryptoProvider", "config" };
-
-    // Message types (index into standards())
-    private static final int BYTE = 0;
-    private static final int STRING = 1;
-    private static final int BIG_INTEGER = 2;
-    private static final int BIG_DECIMAL = 3;
 
 
     /**
@@ -143,57 +130,16 @@ public class PBEEncryptorsCryptoProviderRoutingTest
 
     private static Kind util(final String prefix, final String algorithm,
             final boolean randomIv, final int messageType) {
-        final String[] suffixes = {
-                "BinaryEncryptor", "TextEncryptor", "IntegerNumberEncryptor", "DecimalNumberEncryptor"
-        };
-        final String cls = prefix + suffixes[messageType];
+        final String cls = utilClassName(prefix, messageType);
         return new Kind(cls, algorithm, 1, randomIv, messageType) {
             boolean supports(final int route) {
                 return route == GLOBAL;
             }
             Subject create(final int route, final CryptoProvider provider) {
                 assertEquals(GLOBAL, route);
-                return utilSubject(cls, messageType);
+                return util(cls);
             }
         };
-    }
-
-
-    private static Subject utilSubject(final String cls, final int messageType) {
-        switch (messageType) {
-            case BYTE: {
-                final BinaryEncryptor e = GoldenVectorFactory.binaryEncryptor(cls, PASSWORD);
-                return new Subject(cls) {
-                    Object message() { return "A byte message".getBytes(); }
-                    Object encrypt(final Object m) { return e.encrypt((byte[]) m); }
-                    Object decrypt(final Object m) { return e.decrypt((byte[]) m); }
-                };
-            }
-            case STRING: {
-                final TextEncryptor e = GoldenVectorFactory.textEncryptor(cls, PASSWORD);
-                return new Subject(cls) {
-                    Object message() { return "A string message"; }
-                    Object encrypt(final Object m) { return e.encrypt((String) m); }
-                    Object decrypt(final Object m) { return e.decrypt((String) m); }
-                };
-            }
-            case BIG_INTEGER: {
-                final IntegerNumberEncryptor e = GoldenVectorFactory.integerEncryptor(cls, PASSWORD);
-                return new Subject(cls) {
-                    Object message() { return new BigInteger("-12345678901234567890"); }
-                    Object encrypt(final Object m) { return e.encrypt((BigInteger) m); }
-                    Object decrypt(final Object m) { return e.decrypt((BigInteger) m); }
-                };
-            }
-            default: {
-                final DecimalNumberEncryptor e = GoldenVectorFactory.decimalEncryptor(cls, PASSWORD);
-                return new Subject(cls) {
-                    Object message() { return new BigDecimal("-1234567890.0987654321"); }
-                    Object encrypt(final Object m) { return e.encrypt((BigDecimal) m); }
-                    Object decrypt(final Object m) { return e.decrypt((BigDecimal) m); }
-                };
-            }
-        }
     }
 
 

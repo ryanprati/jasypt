@@ -19,6 +19,7 @@
  */
 package org.jasypt.encryption.pbe;
 
+import java.security.GeneralSecurityException;
 import java.security.InvalidKeyException;
 import java.security.Provider;
 import java.security.spec.AlgorithmParameterSpec;
@@ -311,6 +312,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     // be applied).
     private boolean optimizingDueFixedSalt = false;
     private byte[] fixedSaltInUse = null;
+    // Parameter spec the ciphers were initialized with (fixed salt only),
+    // used to reset the decryption cipher after a failed decryption.
+    private AlgorithmParameterSpec fixedSaltParameterSpec = null;
 
     
     
@@ -1019,6 +1023,7 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 final AlgorithmParameterSpec parameterSpec = 
                     this.cryptoProvider.createPBEParameterSpec(
                             this.fixedSaltInUse, this.keyObtentionIterations, null);
+                this.fixedSaltParameterSpec = parameterSpec;
 
                 try {
                     
@@ -1454,8 +1459,19 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                  * Fixed salt is being used, therefore no initialization supposedly needed
                  */
                 synchronized (this.decryptCipher) {
-                    decryptedMessage = 
-                        this.decryptCipher.doFinal(finalEncryptedMessageKernel);
+                    try {
+                        decryptedMessage = 
+                            this.decryptCipher.doFinal(finalEncryptedMessageKernel);
+                    } catch (final GeneralSecurityException e) {
+                        // A failed doFinal() can leave the cipher with the
+                        // chaining state of the failed operation (JDK bug
+                        // 4501868), which would silently corrupt the next
+                        // decryption (for example a legacy fallback followed
+                        // by a primary decryption): reset it to the state
+                        // initialize() left it in, then fail as before.
+                        resetFixedSaltDecryptCipher();
+                        throw e;
+                    }
                 }
 
             } else {
@@ -1491,6 +1507,20 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         }
         
     }    
+
+
+    /*
+     * Re-initializes the fixed-salt decryption cipher (caller holds its lock).
+     * If that is not possible, the cipher is left as it is.
+     */
+    private void resetFixedSaltDecryptCipher() {
+        try {
+            this.decryptCipher.init(
+                    Cipher.DECRYPT_MODE, this.key, this.fixedSaltParameterSpec);
+        } catch (final Exception ignored) {
+            // Keep the previous behaviour: the original failure is reported
+        }
+    }
 
 
     /*

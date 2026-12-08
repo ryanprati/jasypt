@@ -22,8 +22,10 @@ package org.jasypt.encryption.pbe;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import junit.framework.TestCase;
 
@@ -33,6 +35,11 @@ import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.crypto.RecordingCryptoProvider;
 import org.jasypt.encryption.pbe.config.PBEConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
+import org.jasypt.golden.GoldenVectorFactory;
+import org.jasypt.util.binary.BinaryEncryptor;
+import org.jasypt.util.numeric.DecimalNumberEncryptor;
+import org.jasypt.util.numeric.IntegerNumberEncryptor;
+import org.jasypt.util.text.TextEncryptor;
 
 
 /**
@@ -40,7 +47,9 @@ import org.jasypt.exceptions.AlreadyInitializedException;
  * <tt>setProfile</tt> methods that the String, BigInteger, BigDecimal and
  * Pooled PBE encryptors delegate to {@link StandardPBEByteEncryptor}, and for
  * the crypto provider routing tests of every PBE encryptor (Standard, Pooled
- * and util). Global crypto state is reset before and after every test.
+ * and util). Global crypto state is reset before and after every test, and
+ * system properties changed with {@link #setSystemProperty(String, String)}
+ * are restored.
  */
 public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
 
@@ -50,6 +59,14 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
 
 
     protected static final int POOL_SIZE = 4;
+
+    // Message types (index into standards() / pooled())
+    protected static final int BYTE = 0;
+    protected static final int STRING = 1;
+    protected static final int BIG_INTEGER = 2;
+    protected static final int BIG_DECIMAL = 3;
+
+    private final Map<String,String> savedSystemProperties = new HashMap<String,String>();
 
 
     /**
@@ -112,9 +129,36 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
 
 
     protected void tearDown() throws Exception {
+        final Iterator<Map.Entry<String,String>> iter =
+            this.savedSystemProperties.entrySet().iterator();
+        while (iter.hasNext()) {
+            final Map.Entry<String,String> entry = iter.next();
+            if (entry.getValue() == null) {
+                System.clearProperty(entry.getKey());
+            } else {
+                System.setProperty(entry.getKey(), entry.getValue());
+            }
+        }
+        this.savedSystemProperties.clear();
         CryptoProviders.reset();
         CryptoPolicy.reset();
         super.tearDown();
+    }
+
+
+    /**
+     * Sets (or, if value is null, clears) a system property; its original
+     * value is restored in tearDown.
+     */
+    protected void setSystemProperty(final String name, final String value) {
+        if (!this.savedSystemProperties.containsKey(name)) {
+            this.savedSystemProperties.put(name, System.getProperty(name));
+        }
+        if (value == null) {
+            System.clearProperty(name);
+        } else {
+            System.setProperty(name, value);
+        }
     }
 
 
@@ -269,6 +313,58 @@ public abstract class PBEEncryptorDelegationTestSupport extends TestCase {
         return new Target[] {
                 pooledByte(), pooledString(), pooledBigInteger(), pooledBigDecimal()
         };
+    }
+
+
+    /**
+     * @param cls the simple name of a util text / binary / numeric
+     *        encryptor (for example <tt>AES256TextEncryptor</tt>).
+     * @return a new instance with password {@link #PASSWORD}.
+     */
+    protected static Subject util(final String cls) {
+        if (cls.endsWith("BinaryEncryptor")) {
+            final BinaryEncryptor e = GoldenVectorFactory.binaryEncryptor(cls, PASSWORD);
+            return new Subject(cls) {
+                Object message() { return "A byte message".getBytes(); }
+                Object encrypt(final Object m) { return e.encrypt((byte[]) m); }
+                Object decrypt(final Object m) { return e.decrypt((byte[]) m); }
+            };
+        }
+        if (cls.endsWith("TextEncryptor")) {
+            final TextEncryptor e = GoldenVectorFactory.textEncryptor(cls, PASSWORD);
+            return new Subject(cls) {
+                Object message() { return "A string message"; }
+                Object encrypt(final Object m) { return e.encrypt((String) m); }
+                Object decrypt(final Object m) { return e.decrypt((String) m); }
+            };
+        }
+        if (cls.endsWith("IntegerNumberEncryptor")) {
+            final IntegerNumberEncryptor e = GoldenVectorFactory.integerEncryptor(cls, PASSWORD);
+            return new Subject(cls) {
+                Object message() { return new BigInteger("-12345678901234567890"); }
+                Object encrypt(final Object m) { return e.encrypt((BigInteger) m); }
+                Object decrypt(final Object m) { return e.decrypt((BigInteger) m); }
+            };
+        }
+        final DecimalNumberEncryptor e = GoldenVectorFactory.decimalEncryptor(cls, PASSWORD);
+        return new Subject(cls) {
+            Object message() { return new BigDecimal("-1234567890.0987654321"); }
+            Object encrypt(final Object m) { return e.encrypt((BigDecimal) m); }
+            Object decrypt(final Object m) { return e.decrypt((BigDecimal) m); }
+        };
+    }
+
+
+    /**
+     * @param prefix <tt>Basic</tt>, <tt>Strong</tt> or <tt>AES256</tt>.
+     * @param messageType BYTE, STRING, BIG_INTEGER or BIG_DECIMAL.
+     * @return the simple name of the util encryptor.
+     */
+    protected static String utilClassName(final String prefix, final int messageType) {
+        final String[] suffixes = {
+                "BinaryEncryptor", "TextEncryptor", "IntegerNumberEncryptor", "DecimalNumberEncryptor"
+        };
+        return prefix + suffixes[messageType];
     }
 
 
