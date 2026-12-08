@@ -19,7 +19,6 @@
  */
 package org.jasypt.salt;
 
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 
 import org.jasypt.crypto.CryptoPolicy;
@@ -112,7 +111,7 @@ public class RandomSaltGenerator implements SaltGenerator {
     public RandomSaltGenerator(final String secureRandomAlgorithm) {
         super();
         this.secureRandomAlgorithm = secureRandomAlgorithm;
-        this.random = obtainSecureRandom(CryptoProviders.getDefault(), secureRandomAlgorithm);
+        this.random = CryptoProviders.obtainSecureRandom(null, secureRandomAlgorithm);
     }
 
 
@@ -137,20 +136,10 @@ public class RandomSaltGenerator implements SaltGenerator {
      *         available from the provider.
      */
     public void setCryptoProvider(final CryptoProvider cryptoProvider) {
-        final CryptoProvider provider =
-            (cryptoProvider == null ? CryptoProviders.getDefault() : cryptoProvider);
-        this.random = obtainSecureRandom(provider, this.secureRandomAlgorithm);
+        this.random =
+            CryptoProviders.obtainSecureRandom(cryptoProvider, this.secureRandomAlgorithm);
     }
 
-
-    private static SecureRandom obtainSecureRandom(
-            final CryptoProvider cryptoProvider, final String secureRandomAlgorithm) {
-        try {
-            return cryptoProvider.getSecureRandom(secureRandomAlgorithm);
-        } catch (NoSuchAlgorithmException e) {
-            throw new EncryptionInitializationException(e);
-        }
-    }
     
 
     /**

@@ -24,7 +24,6 @@ import org.jasypt.crypto.CryptoProvider;
 import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.exceptions.EncryptionInitializationException;
 
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 
 /**
@@ -108,7 +107,7 @@ public class RandomIvGenerator implements IvGenerator {
     public RandomIvGenerator(final String secureRandomAlgorithm) {
         super();
         this.secureRandomAlgorithm = secureRandomAlgorithm;
-        this.random = obtainSecureRandom(CryptoProviders.getDefault(), secureRandomAlgorithm);
+        this.random = CryptoProviders.obtainSecureRandom(null, secureRandomAlgorithm);
     }
 
 
@@ -133,20 +132,10 @@ public class RandomIvGenerator implements IvGenerator {
      *         available from the provider.
      */
     public void setCryptoProvider(final CryptoProvider cryptoProvider) {
-        final CryptoProvider provider =
-            (cryptoProvider == null ? CryptoProviders.getDefault() : cryptoProvider);
-        this.random = obtainSecureRandom(provider, this.secureRandomAlgorithm);
+        this.random =
+            CryptoProviders.obtainSecureRandom(cryptoProvider, this.secureRandomAlgorithm);
     }
 
-
-    private static SecureRandom obtainSecureRandom(
-            final CryptoProvider cryptoProvider, final String secureRandomAlgorithm) {
-        try {
-            return cryptoProvider.getSecureRandom(secureRandomAlgorithm);
-        } catch (NoSuchAlgorithmException e) {
-            throw new EncryptionInitializationException(e);
-        }
-    }
     
 
     /**

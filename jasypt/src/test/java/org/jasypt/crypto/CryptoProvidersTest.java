@@ -401,4 +401,29 @@ public class CryptoProvidersTest extends TestCase {
         }
     }
 
+
+    public void testObtainSecureRandomUsesSpecifiedProvider() throws Exception {
+        final RecordingCryptoProvider recording = new RecordingCryptoProvider();
+        assertNotNull(CryptoProviders.obtainSecureRandom(recording, "SHA1PRNG"));
+        assertEquals(1, recording.countCalls(RecordingCryptoProvider.GET_SECURE_RANDOM));
+    }
+
+
+    public void testObtainSecureRandomNullUsesDefault() throws Exception {
+        final RecordingCryptoProvider recording = new RecordingCryptoProvider();
+        CryptoProviders.setDefault(recording);
+        assertNotNull(CryptoProviders.obtainSecureRandom(null, "SHA1PRNG"));
+        assertEquals(1, recording.countCalls(RecordingCryptoProvider.GET_SECURE_RANDOM));
+    }
+
+
+    public void testObtainSecureRandomUnknownAlgorithm() throws Exception {
+        try {
+            CryptoProviders.obtainSecureRandom(new JcaCryptoProvider(), "NO-SUCH-PRNG");
+            fail("EncryptionInitializationException expected");
+        } catch (EncryptionInitializationException e) {
+            assertTrue(e.getCause() instanceof java.security.NoSuchAlgorithmException);
+        }
+    }
+
 }

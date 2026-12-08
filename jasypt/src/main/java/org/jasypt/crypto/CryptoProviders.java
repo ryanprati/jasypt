@@ -22,6 +22,8 @@ package org.jasypt.crypto;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.util.Iterator;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
@@ -148,6 +150,37 @@ public final class CryptoProviders {
      */
     public static void reset() {
         setDefault(null);
+    }
+
+
+    /**
+     * <p>
+     * Obtains a {@link SecureRandom} for the specified algorithm from the
+     * specified {@link CryptoProvider}, or from the default provider
+     * ({@link #getDefault()}) if it is <tt>null</tt>.
+     * </p>
+     * <p>
+     * There is no fallback to another algorithm or provider: if the algorithm
+     * is not available, the {@link NoSuchAlgorithmException} is wrapped in an
+     * {@link EncryptionInitializationException}.
+     * </p>
+     *
+     * @param cryptoProvider the provider to be used, or <tt>null</tt> for the
+     *        default provider.
+     * @param secureRandomAlgorithm the secure random algorithm.
+     * @return the {@link SecureRandom} (never <tt>null</tt>).
+     * @throws EncryptionInitializationException if the algorithm is not
+     *         available from the provider.
+     */
+    public static SecureRandom obtainSecureRandom(
+            final CryptoProvider cryptoProvider, final String secureRandomAlgorithm) {
+        final CryptoProvider provider =
+            (cryptoProvider == null ? getDefault() : cryptoProvider);
+        try {
+            return provider.getSecureRandom(secureRandomAlgorithm);
+        } catch (NoSuchAlgorithmException e) {
+            throw new EncryptionInitializationException(e);
+        }
     }
 
 
