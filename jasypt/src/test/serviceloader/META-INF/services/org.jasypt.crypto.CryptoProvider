@@ -1,0 +1,4 @@
+# Read ONLY by the crypto-provider-serviceloader-discovery surefire execution
+# (jasypt/pom.xml). Never copy this file to src/test/resources: it would
+# change the default CryptoProvider of every other test.
+org.jasypt.crypto.ServiceLoadedBouncyCastleCryptoProvider

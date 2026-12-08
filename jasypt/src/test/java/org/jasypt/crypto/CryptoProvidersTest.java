@@ -187,6 +187,19 @@ public class CryptoProvidersTest extends TestCase {
     }
 
 
+    public void testNoServicesFileOnDefaultClasspath() throws Exception {
+        // Guard: a META-INF/services/org.jasypt.crypto.CryptoProvider on the
+        // default test classpath would change the default provider of every
+        // other test. The ServiceLoader discovery fork gets its services file
+        // from src/test/serviceloader through its own surefire execution only.
+        final String resource = "META-INF/services/" + CryptoProvider.class.getName();
+        assertNull(CryptoProvidersTest.class.getClassLoader().getResource(resource));
+        if (this.previousContextClassLoader != null) {
+            assertNull(this.previousContextClassLoader.getResource(resource));
+        }
+    }
+
+
     public void testNullContextClassLoaderFallsBackToOwnLoader() throws Exception {
         Thread.currentThread().setContextClassLoader(null);
         assertEquals(JcaCryptoProvider.class, CryptoProviders.getDefault().getClass());

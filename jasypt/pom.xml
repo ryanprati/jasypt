@@ -141,6 +141,64 @@
         </configuration>
       </plugin>
       
+      <!--
+        Surefire, pinned to the version Maven 3.9.11 binds by default (so the
+        default test run does not change).
+        - default-test: unchanged (default includes **/Test*.java,
+          **/*Test.java, **/*Tests.java, **/*TestCase.java). The forked
+          discovery tests are named *ForkedIT and therefore never run there.
+        - crypto-provider-sysprop-discovery / crypto-provider-serviceloader-discovery:
+          end-to-end CryptoProviders discovery of a Bouncy Castle-backed
+          provider, each in its own fresh JVM (forkCount 1, reuseForks false),
+          without CryptoProviders.setDefault. The services file lives in
+          src/test/serviceloader (NOT src/test/resources), so it is only on
+          the classpath of the ServiceLoader execution, never on the default
+          test classpath (guarded by CryptoProvidersTest). The tests fail if
+          run without their execution's configuration.
+        -DskipTests / -Dmaven.test.skip skip every execution.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+        <executions>
+          <execution>
+            <id>crypto-provider-sysprop-discovery</id>
+            <phase>test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <forkCount>1</forkCount>
+              <reuseForks>false</reuseForks>
+              <includes>
+                <include>**/SyspropProviderDiscoveryForkedIT.java</include>
+              </includes>
+              <systemPropertyVariables>
+                <jasypt.crypto.provider>org.jasypt.crypto.SyspropBouncyCastleCryptoProvider</jasypt.crypto.provider>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+          <execution>
+            <id>crypto-provider-serviceloader-discovery</id>
+            <phase>test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <forkCount>1</forkCount>
+              <reuseForks>false</reuseForks>
+              <includes>
+                <include>**/ServiceLoaderProviderDiscoveryForkedIT.java</include>
+              </includes>
+              <additionalClasspathElements>
+                <additionalClasspathElement>${project.basedir}/src/test/serviceloader</additionalClasspathElement>
+              </additionalClasspathElements>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
