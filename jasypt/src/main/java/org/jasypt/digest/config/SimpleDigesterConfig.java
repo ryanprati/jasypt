@@ -21,6 +21,8 @@ package org.jasypt.digest.config;
 
 import java.security.Provider;
 
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.exceptions.EncryptionInitializationException;
 import org.jasypt.salt.SaltGenerator;
 
@@ -44,13 +46,19 @@ import org.jasypt.salt.SaltGenerator;
  * should not be called together (a call to <tt>setProviderClassName()</tt> 
  * will override any previous call to <tt>setProvider()</tt>).
  * </p>
+ * <p>
+ * Since 1.9.4, this class implements {@link CryptoProviderAwareDigesterConfig}:
+ * a {@link CryptoProvider} can be set with
+ * {@link #setCryptoProvider(CryptoProvider)} (default: <tt>null</tt>, which
+ * means "not set").
+ * </p>
  * 
  * @since 1.0
  * 
  * @author Daniel Fern&aacute;ndez
  * 
  */
-public class SimpleDigesterConfig implements DigesterConfig {
+public class SimpleDigesterConfig implements CryptoProviderAwareDigesterConfig {
     
     private String algorithm = null;
     private Integer iterations = null;
@@ -62,6 +70,7 @@ public class SimpleDigesterConfig implements DigesterConfig {
     private Boolean invertPositionOfPlainSaltInEncryptionResults = null;
     private Boolean useLenientSaltSizeCheck = null;
     private Integer poolSize = null;
+    private CryptoProvider cryptoProvider = null;
     
 
     /**
@@ -505,6 +514,36 @@ public class SimpleDigesterConfig implements DigesterConfig {
     }
 
 
+
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used by the digester for
+     * obtaining its cryptographic primitives (<tt>MessageDigest</tt> and,
+     * for the default salt generator it creates, <tt>SecureRandom</tt>).
+     * </p>
+     * <p>
+     * A provider set explicitly on the digester (with its own
+     * <tt>setCryptoProvider</tt> method) wins over this one. If not set
+     * (or set to <tt>null</tt>), the digester uses
+     * {@link CryptoProviders#getDefault()}.
+     * </p>
+     * <p>
+     * If not set, null will be returned.
+     * </p>
+     * <p>
+     * Determines the result of: {@link #getCryptoProvider()}
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        for none.
+     */
+    public void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.cryptoProvider = cryptoProvider;
+    }
+
+
     
     public String getAlgorithm() {
         return this.algorithm;
@@ -547,6 +586,21 @@ public class SimpleDigesterConfig implements DigesterConfig {
 
     public Integer getPoolSize() {
         return this.poolSize;
+    }
+
+    /**
+     * <p>
+     * Returns the {@link CryptoProvider} set with
+     * {@link #setCryptoProvider(CryptoProvider)}, or <tt>null</tt> if
+     * none was set.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @return the crypto provider, or <tt>null</tt> if not set.
+     */
+    public CryptoProvider getCryptoProvider() {
+        return this.cryptoProvider;
     }
 
     
