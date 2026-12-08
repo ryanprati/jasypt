@@ -25,6 +25,12 @@ import java.security.NoSuchProviderException;
 import java.security.Provider;
 
 import org.jasypt.commons.CommonUtils;
+import org.jasypt.crypto.AlgorithmProfile;
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.ProviderRef;
+import org.jasypt.digest.config.CryptoProviderAwareDigesterConfig;
 import org.jasypt.digest.config.DigesterConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
 import org.jasypt.exceptions.EncryptionInitializationException;
@@ -47,8 +53,8 @@ import org.jasypt.salt.SaltGenerator;
  * <br/><b><u>Configuration</u></b>
  * </p>
  * <p>
- * The algorithm, provider, salt size iterations and salt generator 
- * can take values in any of these ways:
+ * The algorithm, provider, salt size iterations, salt generator and
+ * crypto provider can take values in any of these ways:
  * <ul>
  *   <li>Using its default values.</li>
  *   <li>Setting a <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
@@ -56,21 +62,45 @@ import org.jasypt.salt.SaltGenerator;
  *       configuration values.</li>
  *   <li>Calling the corresponding <tt>setAlgorithm(...)</tt>, <tt>setProvider(...)</tt>,
  *       <tt>setProviderName(...)</tt>,
- *       <tt>setSaltSizeBytes(...)</tt>, <tt>setIterations(...)</tt>
- *       or <tt>setSaltGenerator(...)</tt> methods.</li>
+ *       <tt>setSaltSizeBytes(...)</tt>, <tt>setIterations(...)</tt>,
+ *       <tt>setSaltGenerator(...)</tt> or <tt>setCryptoProvider(...)</tt>
+ *       methods.</li>
  * </ul>
  * And the actual values to be used for initialization will be established
  * by applying the following priorities:
  * <ol>
- *   <li>First, the default values are considered.</li>
+ *   <li>First, the default values are considered.
+ *       Since 1.9.4, the defaults for algorithm, iterations and salt size
+ *       come from a {@link CryptoPolicy} profile, resolved when the digester
+ *       is initialized: <tt>digest.default</tt> unless another
+ *       <tt>digest.*</tt> or <tt>password.*</tt> profile is selected with
+ *       {@link #setProfile(String)}. Profile values are looked up in system
+ *       properties (<tt>jasypt.crypto.&lt;profile&gt;.&lt;key&gt;</tt>), then
+ *       environment variables, then the <tt>jasypt-crypto.properties</tt>
+ *       file, then the built-in values (the <tt>DEFAULT_*</tt> constants of
+ *       this class for <tt>digest.default</tt>). The default salt generator
+ *       is a {@link RandomSaltGenerator} whose <tt>SecureRandom</tt>
+ *       algorithm comes from the <tt>random.salt</tt> profile (the
+ *       digest profile's own <tt>secureRandomAlgorithm</tt> key is not
+ *       read). The default crypto provider is
+ *       {@link CryptoProviders#getDefault()}.</li>
  *   <li>Then, if a <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
  *       object has been set with
  *       <tt>setConfig</tt>, the non-null values returned by its
- *       <tt>getX</tt> methods override the default values.</li>
+ *       <tt>getX</tt> methods override the default values (the crypto
+ *       provider is only taken from configs implementing
+ *       {@link CryptoProviderAwareDigesterConfig}).</li>
  *   <li>Finally, if the corresponding <tt>setX</tt> method has been called
  *       on the digester itself for any of the configuration parameters, the 
  *       values set by these calls override all of the above.</li>
  * </ol>
+ * </p>
+ * <p>
+ * Since 1.9.4, the <tt>MessageDigest</tt> is obtained through the
+ * {@link CryptoProvider} SPI (the configured security provider / provider
+ * name are passed to it as a {@link ProviderRef}). The crypto provider and
+ * the profile are consulted only during initialization. The digest
+ * computation itself (salt position, iterations) is unchanged.
  * </p>
  * 
  * <p>
@@ -168,15 +198,24 @@ import org.jasypt.salt.SaltGenerator;
 public final class StandardByteDigester implements ByteDigester {
 
     /**
-     * Default digest algorithm will be MD5 
+     * Default digest algorithm will be MD5.
+     * Since 1.9.4 this is the built-in default of profile
+     * <tt>digest.default</tt> (key <tt>algorithm</tt>); the effective default
+     * is resolved through {@link CryptoPolicy} at initialization time.
      */
     public static final String DEFAULT_ALGORITHM = "MD5";
     /**
-     * The minimum recommended size for salt is 8 bytes 
+     * The minimum recommended size for salt is 8 bytes.
+     * Since 1.9.4 this is the built-in default of profile
+     * <tt>digest.default</tt> (key <tt>saltSizeBytes</tt>); the effective
+     * default is resolved through {@link CryptoPolicy} at initialization time.
      */
     public static final int DEFAULT_SALT_SIZE_BYTES = 8;
     /**
-     * The minimum recommended iterations for hashing are 1000
+     * The minimum recommended iterations for hashing are 1000.
+     * Since 1.9.4 this is the built-in default of profile
+     * <tt>digest.default</tt> (key <tt>iterations</tt>); the effective
+     * default is resolved through {@link CryptoPolicy} at initialization time.
      */
     public static final int DEFAULT_ITERATIONS = 1000;
 
@@ -205,6 +244,15 @@ public final class StandardByteDigester implements ByteDigester {
     // Whether digest matching operations will allow matching digests with a
     // salt size different to the one configured in the "saltSizeBytes" property.
     private boolean useLenientSaltSizeCheck = false;
+    // Name of the CryptoPolicy profile providing the default values (lowest
+    // precedence). Changed with setProfile().
+    private String profileName = CryptoPolicy.PROFILE_DIGEST_DEFAULT;
+    // Profile resolved in initialize() (null before initialization).
+    private AlgorithmProfile resolvedProfile = null;
+    // CryptoProvider used for obtaining the MessageDigest. Set explicitly
+    // with setCryptoProvider() or resolved in initialize() (config, then
+    // CryptoProviders.getDefault()).
+    private CryptoProvider cryptoProvider = null;
     
     
     /*
@@ -230,6 +278,7 @@ public final class StandardByteDigester implements ByteDigester {
     private boolean invertPositionOfSaltInMessageBeforeDigestingSet = false;
     private boolean invertPositionOfPlainSaltInEncryptionResultsSet = false;
     private boolean useLenientSaltSizeCheckSet = false;
+    private boolean cryptoProviderSet = false;
 
     /*
      * Flag which indicates whether the digester has been initialized or not.
@@ -593,6 +642,96 @@ public final class StandardByteDigester implements ByteDigester {
     }
 
 
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used for obtaining the
+     * <tt>MessageDigest</tt>. The security provider / provider name set on
+     * this digester (if any) are passed to it as a {@link ProviderRef}.
+     * </p>
+     * <p>
+     * A crypto provider set with this method overrides the one returned by
+     * a {@link CryptoProviderAwareDigesterConfig} config object, which in
+     * turn overrides the default one ({@link CryptoProviders#getDefault()}).
+     * Setting <tt>null</tt> removes the explicit setting, so that the
+     * config's crypto provider (if any) or else the default one is used.
+     * </p>
+     * <p>
+     * If an explicit (or config) crypto provider is in effect, the default
+     * {@link RandomSaltGenerator} created by this digester (when no salt
+     * generator is configured) also obtains its <tt>SecureRandom</tt> from
+     * it. Salt generators supplied by the user are never modified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        to remove the explicit setting.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.cryptoProvider = cryptoProvider;
+        this.cryptoProviderSet = (cryptoProvider != null);
+    }
+
+
+    /**
+     * <p>
+     * Sets the name of the {@link CryptoPolicy} profile providing the default
+     * values (algorithm, iterations, salt size and, for
+     * {@link StandardStringDigester}, string output type) for this digester.
+     * It must be the name of an existing profile starting with
+     * <tt>digest.</tt> or <tt>password.</tt> (for example
+     * {@link CryptoPolicy#PROFILE_PASSWORD_STRONG}).
+     * </p>
+     * <p>
+     * The profile is the lowest-precedence layer only: values specified
+     * with a <tt>setX</tt> method or by a
+     * {@link org.jasypt.digest.config.DigesterConfig} object still win.
+     * The profile values are resolved when the digester is initialized.
+     * </p>
+     * <p>
+     * Default: {@link CryptoPolicy#PROFILE_DIGEST_DEFAULT}.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param profileName the name of the <tt>digest.*</tt> or
+     *        <tt>password.*</tt> profile.
+     * @throws IllegalArgumentException if the name is empty, does not
+     *         correspond to an existing profile, or does not start with
+     *         <tt>digest.</tt> or <tt>password.</tt>.
+     * @throws AlreadyInitializedException if the digester has already been
+     *         initialized.
+     */
+    public synchronized void setProfile(final String profileName) {
+        CommonUtils.validateNotEmpty(profileName, "Profile name cannot be set empty");
+        CommonUtils.validateIsTrue(
+                CryptoPolicy.getProfileNames().contains(profileName),
+                "Unknown crypto policy profile: " + profileName);
+        CommonUtils.validateIsTrue(
+                profileName.startsWith("digest.") || profileName.startsWith("password."),
+                "Profile is not a digest or password profile: " + profileName);
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.profileName = profileName;
+    }
+
+
+    /*
+     * Returns the profile resolved by initialize() (null if the digester
+     * has not been initialized yet). Used by StandardStringDigester, which
+     * must not resolve the policy a second time.
+     */
+    AlgorithmProfile getResolvedProfile() {
+        return this.resolvedProfile;
+    }
+
+
     
     
     
@@ -608,26 +747,40 @@ public final class StandardByteDigester implements ByteDigester {
         }
         
         final StandardByteDigester cloned = new StandardByteDigester();
-        if (CommonUtils.isNotEmpty(this.algorithm)) {
-            cloned.setAlgorithm(this.algorithm);
-        }
-        cloned.setInvertPositionOfPlainSaltInEncryptionResults(this.invertPositionOfPlainSaltInEncryptionResults);
-        cloned.setInvertPositionOfSaltInMessageBeforeDigesting(this.invertPositionOfSaltInMessageBeforeDigesting);
-        cloned.setIterations(this.iterations);
-        if (this.provider != null) {
-            cloned.setProvider(this.provider);
-        }
-        if (this.providerName != null) {
-            cloned.setProviderName(this.providerName);
-        }
-        if (this.saltGenerator != null) {
-            cloned.setSaltGenerator(this.saltGenerator);
-        }
-        cloned.setSaltSizeBytes(this.saltSizeBytes);
-        cloned.setUseLenientSaltSizeCheck(this.useLenientSaltSizeCheck);
+        copyConfigurationTo(cloned);
         
         return cloned;
         
+    }
+
+
+    /*
+     * Copies onto 'target' every configuration property that must match this
+     * (already initialized) digester: algorithm, iterations, salt size, salt
+     * generator, security provider, salt position and salt size check flags,
+     * profile and crypto provider. Used for clones; callers override what
+     * differs.
+     */
+    private void copyConfigurationTo(final StandardByteDigester target) {
+        if (CommonUtils.isNotEmpty(this.algorithm)) {
+            target.setAlgorithm(this.algorithm);
+        }
+        target.setInvertPositionOfPlainSaltInEncryptionResults(this.invertPositionOfPlainSaltInEncryptionResults);
+        target.setInvertPositionOfSaltInMessageBeforeDigesting(this.invertPositionOfSaltInMessageBeforeDigesting);
+        target.setIterations(this.iterations);
+        if (this.provider != null) {
+            target.setProvider(this.provider);
+        }
+        if (this.providerName != null) {
+            target.setProviderName(this.providerName);
+        }
+        if (this.saltGenerator != null) {
+            target.setSaltGenerator(this.saltGenerator);
+        }
+        target.setSaltSizeBytes(this.saltSizeBytes);
+        target.setUseLenientSaltSizeCheck(this.useLenientSaltSizeCheck);
+        target.setProfile(this.profileName);
+        target.setCryptoProvider(this.cryptoProvider);
     }
     
 
@@ -670,12 +823,25 @@ public final class StandardByteDigester implements ByteDigester {
      * These values are decided by applying the following priorities:
      * </p>
      * <ol>
-     *   <li>First, the default values are considered.</li>
+     *   <li>First, the default values are considered.
+     *       Since 1.9.4, the defaults for algorithm, iterations and salt
+     *       size are those of the {@link CryptoPolicy} profile
+     *       (<tt>digest.default</tt> unless changed with
+     *       {@link #setProfile(String)}), resolved once at this point, so
+     *       that policy configuration (system properties, environment
+     *       variables, <tt>jasypt-crypto.properties</tt>) set before
+     *       initialization applies. The default salt generator is a
+     *       {@link RandomSaltGenerator} driven by the <tt>random.salt</tt>
+     *       profile, and the default crypto provider is
+     *       {@link CryptoProviders#getDefault()}.
+     *   </li>
      *   <li>Then, if a 
      *       <tt>{@link org.jasypt.digest.config.DigesterConfig}</tt> 
      *       object has been set with
      *       <tt>setConfig</tt>, the non-null values returned by its
-     *       <tt>getX</tt> methods override the default values.</li>
+     *       <tt>getX</tt> methods override the default values (the crypto
+     *       provider is taken from configs implementing
+     *       {@link CryptoProviderAwareDigesterConfig}, if non-null).</li>
      *   <li>Finally, if the corresponding <tt>setX</tt> method has been called
      *       on the digester itself for any of the configuration parameters, the 
      *       values set by these calls override all of the above.</li>
@@ -697,24 +863,36 @@ public final class StandardByteDigester implements ByteDigester {
         if (!this.initialized) {
 
             /*
+             * Default values (lowest precedence) come from the crypto policy
+             * profile, resolved once, now. They are applied after the config
+             * merge, only where neither a setX method nor the config object
+             * provided a value.
+             */
+            final AlgorithmProfile profile = CryptoPolicy.get(this.profileName);
+            
+            String configAlgorithm = null;
+            Integer configSaltSizeBytes = null;
+            Integer configIterations = null;
+            
+            /*
              * If a DigesterConfig object has been set, we need to 
              * consider the values it returns (if, for each value, the
              * corresponding "setX" method has not been called).
              */
             if (this.config != null) {
                 
-                final String configAlgorithm = this.config.getAlgorithm();
+                configAlgorithm = this.config.getAlgorithm();
                 if (configAlgorithm != null) {
                     CommonUtils.validateNotEmpty(configAlgorithm, "Algorithm cannot be empty");
                 }
                 
-                final Integer configSaltSizeBytes = this.config.getSaltSizeBytes();
+                configSaltSizeBytes = this.config.getSaltSizeBytes();
                 if (configSaltSizeBytes != null) {
                     CommonUtils.validateIsTrue(configSaltSizeBytes.intValue() >= 0, 
                             "Salt size in bytes must be non-negative");
                 }
                 
-                final Integer configIterations = this.config.getIterations();
+                configIterations = this.config.getIterations();
                 if (configIterations != null) {
                     CommonUtils.validateIsTrue(configIterations.intValue() > 0, 
                             "Number of iterations must be greater than zero");
@@ -770,11 +948,49 @@ public final class StandardByteDigester implements ByteDigester {
             }
             
             /*
+             * Profile values for whatever was not set by a setX method or
+             * by the config object (replacing the DEFAULT_* constants).
+             */
+            if (!this.algorithmSet && configAlgorithm == null) {
+                this.algorithm = profile.getAlgorithm();
+            }
+            if (!this.iterationsSet && configIterations == null) {
+                this.iterations = profile.getIterations();
+            }
+            if (!this.saltSizeBytesSet && configSaltSizeBytes == null) {
+                this.saltSizeBytes = profile.getSaltSizeBytes();
+                this.useSalt = (this.saltSizeBytes > 0);
+            }
+            
+            /*
+             * Crypto provider: setCryptoProvider() > CryptoProviderAwareDigesterConfig
+             * > CryptoProviders.getDefault().
+             */
+            boolean customCryptoProvider = this.cryptoProviderSet;
+            if (!this.cryptoProviderSet) {
+                CryptoProvider configCryptoProvider = null;
+                if (this.config instanceof CryptoProviderAwareDigesterConfig) {
+                    configCryptoProvider = 
+                        ((CryptoProviderAwareDigesterConfig)this.config).getCryptoProvider();
+                }
+                if (configCryptoProvider != null) {
+                    this.cryptoProvider = configCryptoProvider;
+                    customCryptoProvider = true;
+                } else {
+                    this.cryptoProvider = CryptoProviders.getDefault();
+                }
+            }
+            
+            /*
              * If the digester was not set a salt generator in any way,
              * it is time to apply its default value.
              */
             if (this.saltGenerator == null) {
-                this.saltGenerator = new RandomSaltGenerator();
+                // A custom crypto provider is the only one consulted
+                // (null: the default provider, exactly as the no-arg constructor)
+                this.saltGenerator = new RandomSaltGenerator(
+                        CryptoPolicy.get(CryptoPolicy.PROFILE_RANDOM_SALT).getSecureRandomAlgorithm(),
+                        (customCryptoProvider ? this.cryptoProvider : null));
             }
             
             
@@ -799,19 +1015,11 @@ public final class StandardByteDigester implements ByteDigester {
              * changed in the future.
              */
             try {
-                if (this.provider != null) {
-                    this.md = 
-                        MessageDigest.getInstance(
-                                this.algorithm, 
-                                this.provider);
-                } else if (this.providerName != null) {
-                    this.md = 
-                        MessageDigest.getInstance(
-                                this.algorithm, 
-                                this.providerName);
-                } else {
-                    this.md = MessageDigest.getInstance(this.algorithm);
-                }
+                // Provider object > provider name > default, as before.
+                this.md = 
+                    this.cryptoProvider.getMessageDigest(
+                            this.algorithm, 
+                            ProviderRef.from(this.provider, this.providerName));
             } catch (NoSuchAlgorithmException e) {
                 throw new EncryptionInitializationException(e);
             } catch (NoSuchProviderException e) {
@@ -832,6 +1040,8 @@ public final class StandardByteDigester implements ByteDigester {
                         "(getDigestLength() operation), which is not compatible" +
                         "with setting the salt size checking behaviour to \"lenient\".");
             }
+            
+            this.resolvedProfile = profile;
             
             this.initialized = true;
             
