@@ -167,6 +167,41 @@ class TestPasswordProfiles:
         # plainDigest=true still means 1 iteration, no salt: plain MD5
         assert r.stdout.strip() == base64.b64encode(oracle("MD5", "jasypt", b"", 1)).decode()
 
+    def test_configurable_plain_digest_false_then_sysprop_before_first_use(self, ft3):
+        # setPlainDigest(false) records nothing: profile values set after the
+        # setter but before the first encryptPassword are picked up.
+        r = harness(ft3["cp"], "pw-deferred", "Configurable:plainDigestOff", b64t("pw"),
+                    "jasypt.crypto.password.configurable.iterations=7",
+                    "jasypt.crypto.password.configurable.saltSizeBytes=12")
+        assert ok(r), r.stderr
+        assert len(base64.b64decode(r.stdout.strip())) == 12 + 16
+        assert verify_salted_b64(r.stdout.strip(), "MD5", "pw", 12, 7)
+
+    def test_configurable_plain_digest_true_then_sysprop_before_first_use(self, ft3):
+        # setPlainDigest(true) is applied at first use and beats late profile overrides.
+        r = harness(ft3["cp"], "pw-deferred", "Configurable:plainDigest", b64t("jasypt"),
+                    "jasypt.crypto.password.configurable.iterations=7",
+                    "jasypt.crypto.password.configurable.saltSizeBytes=12")
+        assert ok(r), r.stderr
+        assert r.stdout.strip() == base64.b64encode(oracle("MD5", "jasypt", b"", 1)).decode()
+
+    def test_configurable_plain_digest_false_digester_config_beats_profile(self, ft3):
+        # setPlainDigest(false) no longer snapshots profile values that outrank a DigesterConfig.
+        r = harness(ft3["cp"], "pw-encrypt", "Configurable:configIter=5:plainDigestOff", b64t("pw"),
+                    sysprops={"jasypt.crypto.password.configurable.iterations": "50"})
+        assert ok(r), r.stderr
+        assert verify_salted_b64(r.stdout.strip(), "MD5", "pw", 8, 5)
+
+    def test_configurable_plain_digest_true_beats_digester_config(self, ft3):
+        r = harness(ft3["cp"], "pw-encrypt", "Configurable:configIter=5:plainDigest", b64t("jasypt"))
+        assert ok(r), r.stderr
+        assert r.stdout.strip() == base64.b64encode(oracle("MD5", "jasypt", b"", 1)).decode()
+
+    def test_configurable_set_plain_digest_after_use_rejected(self, ft3):
+        r = harness(ft3["cp"], "pw-toggle-after-use", "true", b64t("pw"))
+        assert r.returncode == 3, r.stdout
+        assert "AlreadyInitializedException" in r.stderr, r.stderr
+
     def test_digest_plain_profile_util_digester(self, ft3):
         r = harness(ft3["cp"], "plain-digest", "default", b64t("abc"),
                     sysprops={"jasypt.crypto.digest.plain.algorithm": "SHA-256"})

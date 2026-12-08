@@ -22,6 +22,8 @@ import org.jasypt.util.password.rfc2307.RFC2307SSHAPasswordEncryptor;
  * Ops:
  *   pw-encrypt  SPEC pwB64            -> prints encryptPassword(pw)
  *   pw-check    SPEC pwB64 encrypted  -> prints checkPassword(pw, encrypted)
+ *   pw-deferred SPEC pwB64 k=v...     -> build encryptor, System.setProperty(k,v), then encryptPassword
+ *   pw-toggle-after-use BOOL pwB64    -> ConfigurablePasswordEncryptor encrypt, then setPlainDigest(BOOL)
  *   plain-digest ALG|default msgB64   -> prints Base64(util Digester.digest(msg))
  *   str-digest  msgB64                -> StandardStringDigester (defaults) digest
  *   str-matches msgB64 digest         -> StandardStringDigester (defaults) matches
@@ -32,7 +34,7 @@ import org.jasypt.util.password.rfc2307.RFC2307SSHAPasswordEncryptor;
  *   config-provider MARKER msgB64     -> SimpleStringDigesterConfig.setCryptoProvider(recording MARKER)
  *   profile-digest PROFILE msgB64     -> StandardStringDigester.setProfile(PROFILE) digest
  *
- * SPEC: Basic | Strong | Configurable[:ALG][:plainDigest][:hexadecimal]
+ * SPEC: Basic | Strong | Configurable[:ALG][:plainDigest][:plainDigestOff][:configIter=N][:hexadecimal]
  *       | RFC2307MD5 | RFC2307SMD5 | RFC2307SHA | RFC2307SSHA
  * On exception: "EXCEPTION <class>: <message>" on stderr, exit code 3.
  */
@@ -61,6 +63,12 @@ public final class FtDigestHarness {
             for (int i = 1; i < parts.length; i++) {
                 if ("plainDigest".equals(parts[i])) {
                     e.setPlainDigest(true);
+                } else if ("plainDigestOff".equals(parts[i])) {
+                    e.setPlainDigest(false);
+                } else if (parts[i].startsWith("configIter=")) {
+                    final SimpleStringDigesterConfig c = new SimpleStringDigesterConfig();
+                    c.setIterations(parts[i].substring("configIter=".length()));
+                    e.setConfig(c);
                 } else if ("hexadecimal".equals(parts[i]) || "base64".equals(parts[i])) {
                     e.setStringOutputType(parts[i]);
                 } else {
@@ -78,6 +86,21 @@ public final class FtDigestHarness {
             return encryptor(a[1]).encryptPassword(text(a[2]));
         } else if ("pw-check".equals(op)) {
             return String.valueOf(encryptor(a[1]).checkPassword(text(a[2]), a[3]));
+        } else if ("pw-deferred".equals(op)) {
+            // build the encryptor (setters applied), THEN set system properties,
+            // THEN encrypt: values set after the setters but before first use
+            final PasswordEncryptor e = encryptor(a[1]);
+            for (int i = 3; i < a.length; i++) {
+                final int eq = a[i].indexOf('=');
+                System.setProperty(a[i].substring(0, eq), a[i].substring(eq + 1));
+            }
+            return e.encryptPassword(text(a[2]));
+        } else if ("pw-toggle-after-use".equals(op)) {
+            // encrypt once, then call setPlainDigest(BOOL): expected AlreadyInitializedException
+            final ConfigurablePasswordEncryptor e = new ConfigurablePasswordEncryptor();
+            final String first = e.encryptPassword(text(a[2]));
+            e.setPlainDigest(Boolean.valueOf(a[1]).booleanValue());
+            return "NO_EXCEPTION " + first;
         } else if ("plain-digest".equals(op)) {
             final Digester d = ("default".equals(a[1]) ? new Digester() : new Digester(a[1]));
             return FtB64.encode(d.digest(FtB64.decode(a[2])));
