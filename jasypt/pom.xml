@@ -210,6 +210,71 @@
         </executions>
       </plugin>
 
+      <!--
+        Build-time guard against bypassing the org.jasypt.crypto.CryptoProvider
+        SPI: production classes must not call the JCA lookups listed in
+        src/build/crypto-signatures.txt. The ONLY exemption is the
+        org.jasypt.crypto package itself. The exclude is an Ant-style
+        (plexus DirectoryScanner) pattern where '*' does not cross '/', so
+        "org/jasypt/crypto/*.class" covers the package's classes (including
+        nested classes) but NOT any subpackage. Do not widen it: migrate a
+        violating call site through CryptoProviders instead.
+        Only main classes are checked (goal "check", not "testCheck").
+      -->
+      <plugin>
+        <groupId>de.thetaphi</groupId>
+        <artifactId>forbiddenapis</artifactId>
+        <version>3.8</version>
+        <configuration>
+          <failOnUnsupportedJava>false</failOnUnsupportedJava>
+          <signaturesFiles>
+            <signaturesFile>${project.basedir}/src/build/crypto-signatures.txt</signaturesFile>
+          </signaturesFiles>
+          <excludes>
+            <exclude>org/jasypt/crypto/*.class</exclude>
+          </excludes>
+        </configuration>
+        <executions>
+          <execution>
+            <id>check-crypto-provider-bypass</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!--
+        Publish the forbiddenapis signatures file with the core build
+        (org.jasypt:jasypt:${project.version}:crypto-signatures@txt) so that
+        the integration modules can consume it through forbiddenapis
+        "signaturesArtifacts", also when built outside this repository layout.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>attach-crypto-signatures</id>
+            <phase>package</phase>
+            <goals>
+              <goal>attach-artifact</goal>
+            </goals>
+            <configuration>
+              <artifacts>
+                <artifact>
+                  <file>${project.basedir}/src/build/crypto-signatures.txt</file>
+                  <type>txt</type>
+                  <classifier>crypto-signatures</classifier>
+                </artifact>
+              </artifacts>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-release-plugin</artifactId>
