@@ -127,6 +127,13 @@ import org.jasypt.salt.SaltGenerator;
  * is unchanged. <tt>encrypt(...)</tt> always uses the primary configuration.
  * </p>
  * <p>
+ * Password retention: legacy encryptors are initialized lazily (on their
+ * first use in a decryption fallback), so until then each of them keeps its
+ * own copy of the password as a <tt>char[]</tt>. This only applies when the
+ * legacy list is not empty; with an empty list the internal password copy
+ * is cleaned during initialization, as before.
+ * </p>
+ * <p>
  * Since 1.9.4, the <tt>SecretKeyFactory</tt>, the <tt>Cipher</tt> objects
  * and the PBE parameter specs are obtained through the {@link CryptoProvider}
  * SPI (the configured security provider / provider name are passed to it as
@@ -940,7 +947,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 }
                 
                 // Legacy encryptors (if any) need the password, so they are
-                // created before it is cleaned. They are initialized lazily.
+                // created before it is cleaned. They are initialized lazily,
+                // so each keeps its own password copy until it is first used
+                // (see the class Javadoc).
                 legacyEncryptorsToBeSet = createLegacyEncryptors();
                 
                 // Normalize password to NFC form
@@ -1037,7 +1046,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
      * password, salt generator, IV generator, security provider and crypto
      * provider of this one. Returns null if there are no legacy algorithms.
      * Must be called from initialize(), once the configuration has been
-     * resolved and before the password is cleaned.
+     * resolved and before the password is cleaned. Each legacy encryptor
+     * keeps its own password copy until its lazy initialization (first
+     * decryption fallback), which cleans it.
      */
     private StandardPBEByteEncryptor[] createLegacyEncryptors() {
         
