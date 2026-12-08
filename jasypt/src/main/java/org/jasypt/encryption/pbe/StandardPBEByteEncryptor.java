@@ -22,6 +22,9 @@ package org.jasypt.encryption.pbe;
 import java.security.InvalidKeyException;
 import java.security.Provider;
 import java.security.spec.AlgorithmParameterSpec;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -106,6 +109,21 @@ import org.jasypt.salt.SaltGenerator;
  *       on the encryptor itself for any of the configuration parameters, the 
  *       values set by these calls override all of the above.</li>
  * </ol>
+ * </p>
+ * <p>
+ * <br/><b><u>Legacy decryption fallback</u></b>
+ * </p>
+ * <p>
+ * Since 1.9.4, the profile's <tt>legacy</tt> key (a comma-separated list of
+ * <tt>algorithm[:iterations]</tt> entries, empty by default) allows
+ * algorithm rotation: <tt>decrypt(...)</tt> first tries the primary
+ * configuration and, only if it fails with an
+ * {@link EncryptionOperationNotPossibleException}, tries each legacy entry
+ * in order, with the same password, salt generator, IV generator, security
+ * provider and crypto provider (and the entry's iteration count, or the
+ * primary one if the entry has none). If every attempt fails, the
+ * original exception is thrown. With an empty list the decryption code path
+ * is unchanged. <tt>encrypt(...)</tt> always uses the primary configuration.
  * </p>
  * <p>
  * Since 1.9.4, the <tt>SecretKeyFactory</tt>, the <tt>Cipher</tt> objects
@@ -243,6 +261,15 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     // the PBE parameter specs. Set explicitly with setCryptoProvider() or
     // resolved in initialize() (config, then CryptoProviders.getDefault()).
     private CryptoProvider cryptoProvider = null;
+
+    // Legacy algorithms tried on decryption failure (profile 'legacy' key),
+    // resolved in initialize() unless set with setLegacyAlgorithms().
+    private List<AlgorithmProfile.LegacyAlgorithm> legacyAlgorithms = null;
+    private boolean legacyAlgorithmsSet = false;
+
+    // One (lazily initialized) encryptor per legacy algorithm, created in
+    // initialize(). Null if the legacy list is empty.
+    private StandardPBEByteEncryptor[] legacyEncryptors = null;
 
     // Config object set (optionally).
     private PBEConfig config = null;
@@ -633,6 +660,25 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     }
 
 
+    /*
+     * Sets the legacy algorithms explicitly instead of resolving them from
+     * the profile. Used for clones (which get the list resolved by the
+     * original encryptor) and for the internal legacy encryptors themselves
+     * (which get an empty list, so that there is no recursion).
+     */
+    synchronized void setLegacyAlgorithms(
+            final List<AlgorithmProfile.LegacyAlgorithm> legacyAlgorithms) {
+        CommonUtils.validateNotNull(legacyAlgorithms, "Legacy algorithms cannot be set null");
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.legacyAlgorithms = 
+            Collections.unmodifiableList(
+                    new ArrayList<AlgorithmProfile.LegacyAlgorithm>(legacyAlgorithms));
+        this.legacyAlgorithmsSet = true;
+    }
+
+
     
     
 
@@ -690,6 +736,7 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
             }
             clone.setProfile(this.profileName);
             clone.setCryptoProvider(this.cryptoProvider);
+            clone.setLegacyAlgorithms(this.legacyAlgorithms);
             
             clones[i] = clone;
             
@@ -789,6 +836,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
             }
             this.saltSizeBytes = profile.getSaltSizeBytes();
             this.ivSizeBytes = profile.getIvSizeBytes();
+            if (!this.legacyAlgorithmsSet) {
+                this.legacyAlgorithms = profile.getLegacyAlgorithms();
+            }
             
             /*
              * If a PBEConfig object has been set, we need to 
@@ -896,6 +946,8 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 }
             }
             
+            StandardPBEByteEncryptor[] legacyEncryptorsToBeSet = null;
+            
             try {
             
                 // Password cannot be null.
@@ -903,6 +955,10 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                     throw new EncryptionInitializationException(
                             "Password not set for Password Based Encryptor");
                 }
+                
+                // Legacy encryptors (if any) need the password, so they are
+                // created before it is cleaned. They are initialized lazily.
+                legacyEncryptorsToBeSet = createLegacyEncryptors();
                 
                 // Normalize password to NFC form
                 final char[] normalizedPassword = Normalizer.normalizeToNfc(this.password);
@@ -983,9 +1039,63 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
             }
             
             
+            this.legacyEncryptors = legacyEncryptorsToBeSet;
+            
             this.initialized = true;
             
         }
+        
+    }
+
+
+    /*
+     * Creates one uninitialized encryptor per legacy algorithm, sharing the
+     * password, salt generator, IV generator, security provider and crypto
+     * provider of this one. Returns null if there are no legacy algorithms.
+     * Must be called from initialize(), once the configuration has been
+     * resolved and before the password is cleaned.
+     */
+    private StandardPBEByteEncryptor[] createLegacyEncryptors() {
+        
+        if (this.legacyAlgorithms == null || this.legacyAlgorithms.isEmpty()) {
+            return null;
+        }
+        
+        final List<AlgorithmProfile.LegacyAlgorithm> noLegacyAlgorithms = 
+            Collections.emptyList();
+        
+        final StandardPBEByteEncryptor[] encryptors = 
+            new StandardPBEByteEncryptor[this.legacyAlgorithms.size()];
+        
+        for (int i = 0; i < encryptors.length; i++) {
+            
+            final AlgorithmProfile.LegacyAlgorithm legacyAlgorithm = 
+                this.legacyAlgorithms.get(i);
+            
+            final StandardPBEByteEncryptor encryptor = new StandardPBEByteEncryptor();
+            encryptor.setPasswordCharArray(this.password);
+            encryptor.setAlgorithm(legacyAlgorithm.getAlgorithm());
+            encryptor.setKeyObtentionIterations(
+                    legacyAlgorithm.hasIterations()? 
+                            legacyAlgorithm.getIterations().intValue() : 
+                            this.keyObtentionIterations);
+            encryptor.setSaltGenerator(this.saltGenerator);
+            encryptor.setIvGenerator(this.ivGenerator);
+            if (this.provider != null) {
+                encryptor.setProvider(this.provider);
+            }
+            if (this.providerName != null) {
+                encryptor.setProviderName(this.providerName);
+            }
+            encryptor.setCryptoProvider(this.cryptoProvider);
+            encryptor.setProfile(this.profileName);
+            encryptor.setLegacyAlgorithms(noLegacyAlgorithms);
+            
+            encryptors[i] = encryptor;
+            
+        }
+        
+        return encryptors;
         
     }
 
@@ -1193,6 +1303,14 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
      * correctly performed (there is no other way of knowing it).
      * </p>
      *
+     * <p>
+     * Since 1.9.4, if the profile defines <tt>legacy</tt> algorithms and
+     * decryption with the primary configuration fails, each legacy
+     * algorithm is tried in order (see the class documentation). If all of
+     * them fail, the exception raised by the primary configuration is
+     * thrown.
+     * </p>
+     *
      * @param encryptedMessage the byte array message to be decrypted
      * @return the result of decryption 
      * @throws EncryptionOperationNotPossibleException if the decryption 
@@ -1212,6 +1330,42 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         if (!isInitialized()) {
             initialize();
         }
+
+        try {
+            
+            return decryptPrimary(encryptedMessage);
+            
+        } catch (final EncryptionOperationNotPossibleException e) {
+            
+            final StandardPBEByteEncryptor[] legacy = this.legacyEncryptors;
+            if (legacy == null) {
+                throw e;
+            }
+            
+            for (int i = 0; i < legacy.length; i++) {
+                try {
+                    return legacy[i].decrypt(encryptedMessage);
+                } catch (final EncryptionOperationNotPossibleException ignored) {
+                    // Try the next legacy algorithm
+                } catch (final EncryptionInitializationException ignored) {
+                    // Try the next legacy algorithm
+                }
+            }
+            
+            // No legacy algorithm worked: fail exactly as the primary did.
+            throw e;
+            
+        }
+        
+    }
+
+    
+    /*
+     * Decrypts a message using the primary configuration (the encryptor
+     * must already be initialized).
+     */
+    private byte[] decryptPrimary(final byte[] encryptedMessage) 
+            throws EncryptionOperationNotPossibleException {
 
 
         if (this.saltGenerator.includePlainSaltInEncryptionResults()
