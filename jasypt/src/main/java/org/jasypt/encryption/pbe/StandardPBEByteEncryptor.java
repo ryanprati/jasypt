@@ -19,7 +19,6 @@
  */
 package org.jasypt.encryption.pbe;
 
-import java.lang.reflect.Constructor;
 import java.security.InvalidKeyException;
 import java.security.Provider;
 import java.security.spec.AlgorithmParameterSpec;
@@ -27,11 +26,15 @@ import java.security.spec.AlgorithmParameterSpec;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
-import javax.crypto.spec.PBEParameterSpec;
 
 import org.jasypt.commons.CommonUtils;
+import org.jasypt.crypto.AlgorithmProfile;
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
+import org.jasypt.crypto.ProviderRef;
+import org.jasypt.encryption.pbe.config.CryptoProviderAwarePBEConfig;
 import org.jasypt.encryption.pbe.config.PBECleanablePasswordConfig;
 import org.jasypt.encryption.pbe.config.PBEConfig;
 import org.jasypt.exceptions.AlreadyInitializedException;
@@ -39,6 +42,7 @@ import org.jasypt.exceptions.EncryptionInitializationException;
 import org.jasypt.exceptions.EncryptionOperationNotPossibleException;
 import org.jasypt.iv.IvGenerator;
 import org.jasypt.iv.NoIvGenerator;
+import org.jasypt.iv.RandomIvGenerator;
 import org.jasypt.normalization.Normalizer;
 import org.jasypt.salt.FixedSaltGenerator;
 import org.jasypt.salt.RandomSaltGenerator;
@@ -60,8 +64,8 @@ import org.jasypt.salt.SaltGenerator;
  * <br/><b><u>Configuration</u></b>
  * </p>
  * <p>
- * The algorithm, provider, IV generator, password, key-obtention iterations
- * and salt generator can take values in any of these ways:
+ * The algorithm, provider, IV generator, password, key-obtention iterations,
+ * salt generator and crypto provider can take values in any of these ways:
  * <ul>
  *   <li>Using its default values (except for password).</li>
  *   <li>Setting a <tt>{@link org.jasypt.encryption.pbe.config.PBEConfig}</tt> 
@@ -70,21 +74,45 @@ import org.jasypt.salt.SaltGenerator;
  *   <li>Calling the corresponding <tt>setAlgorithm(...)</tt>, 
  *       <tt>setProvider(...)</tt>, <tt>setProviderName(...)</tt>,
  *       <tt>setIvGenerator(...)</tt>,
- *       <tt>setPassword(...)</tt>, <tt>setKeyObtentionIterations(...)</tt> or
- *       <tt>setSaltGenerator(...)</tt> methods.</li>
+ *       <tt>setPassword(...)</tt>, <tt>setKeyObtentionIterations(...)</tt>,
+ *       <tt>setSaltGenerator(...)</tt> or <tt>setCryptoProvider(...)</tt>
+ *       methods.</li>
  * </ul>
  * And the actual values to be used for initialization will be established
  * by applying the following priorities:
  * <ol>
- *   <li>First, the default values are considered (except for password).</li>
+ *   <li>First, the default values are considered (except for password).
+ *       Since 1.9.4, the defaults for algorithm, key-obtention iterations,
+ *       salt and IV sizes and IV generator come from a {@link CryptoPolicy}
+ *       profile, resolved when the encryptor is initialized: <tt>pbe.default</tt>
+ *       unless another <tt>pbe.*</tt> profile is selected with
+ *       {@link #setProfile(String)}. Profile values are looked up in system
+ *       properties (<tt>jasypt.crypto.&lt;profile&gt;.&lt;key&gt;</tt>), then
+ *       environment variables, then the <tt>jasypt-crypto.properties</tt>
+ *       file, then the built-in values (the <tt>DEFAULT_*</tt> constants of
+ *       this class for <tt>pbe.default</tt>). The default salt generator is
+ *       a {@link RandomSaltGenerator}; the default IV generator is a
+ *       {@link NoIvGenerator} or a {@link RandomIvGenerator} depending on
+ *       the profile's <tt>ivGenerator</tt> key (<tt>none</tt> /
+ *       <tt>random</tt>). The default crypto provider is
+ *       {@link CryptoProviders#getDefault()}.</li>
  *   <li>Then, if a <tt>{@link org.jasypt.encryption.pbe.config.PBEConfig}</tt> 
  *       object has been set with
  *       <tt>setConfig(...)</tt>, the non-null values returned by its
- *       <tt>getX()</tt> methods override the default values.</li>
+ *       <tt>getX()</tt> methods override the default values (the crypto
+ *       provider is only taken from configs implementing
+ *       {@link CryptoProviderAwarePBEConfig}).</li>
  *   <li>Finally, if the corresponding <tt>setX(...)</tt> method has been called
  *       on the encryptor itself for any of the configuration parameters, the 
  *       values set by these calls override all of the above.</li>
  * </ol>
+ * </p>
+ * <p>
+ * Since 1.9.4, the <tt>SecretKeyFactory</tt>, the <tt>Cipher</tt> objects
+ * and the PBE parameter specs are obtained through the {@link CryptoProvider}
+ * SPI (the configured security provider / provider name are passed to it as
+ * a {@link ProviderRef}). The crypto provider and the profile are consulted
+ * only during initialization.
  * </p>
  * 
  * <p>
@@ -136,24 +164,36 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
 
     /**
      * The default algorithm to be used if none specified: PBEWithMD5AndDES.
+     * Since 1.9.4 this is the built-in default of profile <tt>pbe.default</tt>
+     * (key <tt>algorithm</tt>); the effective default is resolved through
+     * {@link CryptoPolicy} at initialization time.
      */
     public static final String DEFAULT_ALGORITHM = "PBEWithMD5AndDES";
 
     /**
      * The default number of hashing iterations applied for obtaining the
      * encryption key from the specified password, set to 1000. 
+     * Since 1.9.4 this is the built-in default of profile <tt>pbe.default</tt>
+     * (key <tt>iterations</tt>); the effective default is resolved through
+     * {@link CryptoPolicy} at initialization time.
      */
     public static final int DEFAULT_KEY_OBTENTION_ITERATIONS = 1000;
 
     /**
      * The default salt size, only used if the chosen encryption algorithm
      * is not a block algorithm and thus block size cannot be used as salt size. 
+     * Since 1.9.4 this is the built-in default of profile <tt>pbe.default</tt>
+     * (key <tt>saltSizeBytes</tt>); the effective default is resolved through
+     * {@link CryptoPolicy} at initialization time.
      */
     public static final int DEFAULT_SALT_SIZE_BYTES = 8;
 
     /**
      * The default IV size, only used if the chosen encryption algorithm
      * is not a block algorithm and thus block size cannot be used as IV size.
+     * Since 1.9.4 this is the built-in default of profile <tt>pbe.default</tt>
+     * (key <tt>ivSizeBytes</tt>); the effective default is resolved through
+     * {@link CryptoPolicy} at initialization time.
      */
     public static final int DEFAULT_IV_SIZE_BYTES = 16;
 
@@ -195,6 +235,15 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     private int ivSizeBytes = DEFAULT_IV_SIZE_BYTES;
 
 
+    // Name of the CryptoPolicy profile providing the default values (lowest
+    // precedence layer). Resolved in initialize().
+    private String profileName = CryptoPolicy.PROFILE_PBE_DEFAULT;
+
+    // CryptoProvider used for obtaining the SecretKeyFactory, the Ciphers and
+    // the PBE parameter specs. Set explicitly with setCryptoProvider() or
+    // resolved in initialize() (config, then CryptoProviders.getDefault()).
+    private CryptoProvider cryptoProvider = null;
+
     // Config object set (optionally).
     private PBEConfig config = null;
 
@@ -210,6 +259,7 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     private boolean ivGeneratorSet = false;
     private boolean providerNameSet = false;
     private boolean providerSet = false;
+    private boolean cryptoProviderSet = false;
     
     
     /*
@@ -503,6 +553,86 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
     }
 
 
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used for obtaining the
+     * <tt>SecretKeyFactory</tt>, the <tt>Cipher</tt> objects and the PBE
+     * parameter specs. The security provider / provider name set on this
+     * encryptor (if any) are passed to it as a {@link ProviderRef}.
+     * </p>
+     * <p>
+     * A crypto provider set with this method overrides the one returned by
+     * a {@link CryptoProviderAwarePBEConfig} config object, which in turn
+     * overrides the default one ({@link CryptoProviders#getDefault()}).
+     * Setting <tt>null</tt> removes the explicit setting, so that the
+     * config's crypto provider (if any) or else the default one is used.
+     * </p>
+     * <p>
+     * If an explicit (or config) crypto provider is in effect, the default
+     * {@link RandomSaltGenerator} / {@link RandomIvGenerator} created by this
+     * encryptor (when no salt / IV generator is configured) also obtain their
+     * <tt>SecureRandom</tt> from it. Salt and IV generators supplied by the
+     * user are never modified.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        to remove the explicit setting.
+     * @throws AlreadyInitializedException if the encryptor has already been
+     *         initialized.
+     */
+    public synchronized void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.cryptoProvider = cryptoProvider;
+        this.cryptoProviderSet = (cryptoProvider != null);
+    }
+
+
+    /**
+     * <p>
+     * Sets the name of the {@link CryptoPolicy} profile providing the default
+     * values (algorithm, key-obtention iterations, salt and IV sizes, IV
+     * generator and legacy algorithms) for this encryptor. It must be the
+     * name of an existing profile starting with <tt>pbe.</tt> (for example
+     * {@link CryptoPolicy#PROFILE_PBE_STRONG}).
+     * </p>
+     * <p>
+     * The profile is the lowest-precedence layer only: values specified
+     * with a <tt>setX</tt> method or by a
+     * {@link org.jasypt.encryption.pbe.config.PBEConfig} object still win.
+     * The profile values are resolved when the encryptor is initialized.
+     * </p>
+     * <p>
+     * Default: {@link CryptoPolicy#PROFILE_PBE_DEFAULT}.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param profileName the name of the <tt>pbe.*</tt> profile.
+     * @throws IllegalArgumentException if the name is empty, does not
+     *         correspond to an existing profile, or does not start with
+     *         <tt>pbe.</tt>.
+     * @throws AlreadyInitializedException if the encryptor has already been
+     *         initialized.
+     */
+    public synchronized void setProfile(final String profileName) {
+        CommonUtils.validateNotEmpty(profileName, "Profile name cannot be set empty");
+        CommonUtils.validateIsTrue(
+                CryptoPolicy.getProfileNames().contains(profileName),
+                "Unknown crypto policy profile: " + profileName);
+        CommonUtils.validateIsTrue(
+                profileName.startsWith("pbe."),
+                "Profile is not a PBE profile: " + profileName);
+        if (isInitialized()) {
+            throw new AlreadyInitializedException();
+        }
+        this.profileName = profileName;
+    }
+
+
     
     
 
@@ -558,6 +688,8 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
             if (this.ivGenerator != null) {
                 clone.setIvGenerator(this.ivGenerator);
             }
+            clone.setProfile(this.profileName);
+            clone.setCryptoProvider(this.cryptoProvider);
             
             clones[i] = clone;
             
@@ -609,12 +741,22 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
      * </p>
      * <ol>
      *   <li>First, the default values are considered (except for password).
+     *       Since 1.9.4, the defaults for algorithm, key-obtention
+     *       iterations, salt and IV sizes and IV generator are those of the
+     *       {@link CryptoPolicy} profile (<tt>pbe.default</tt> unless changed
+     *       with {@link #setProfile(String)}), resolved at this point, so
+     *       that policy configuration (system properties, environment
+     *       variables, <tt>jasypt-crypto.properties</tt>) set before
+     *       initialization applies. The default crypto provider is
+     *       {@link CryptoProviders#getDefault()}.
      *   </li>
      *   <li>Then, if a 
      *       <tt>{@link org.jasypt.encryption.pbe.config.PBEConfig}</tt> 
      *       object has been set with
      *       <tt>setConfig</tt>, the non-null values returned by its
-     *       <tt>getX</tt> methods override the default values.</li>
+     *       <tt>getX</tt> methods override the default values (the crypto
+     *       provider is taken from configs implementing
+     *       {@link CryptoProviderAwarePBEConfig}, if non-null).</li>
      *   <li>Finally, if the corresponding <tt>setX</tt> method has been called
      *       on the encryptor itself for any of the configuration parameters, 
      *       the values set by these calls override all of the above.</li>
@@ -632,6 +774,21 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         
         // Double-check to avoid synchronization issues
         if (!this.initialized) {
+            
+            /*
+             * Default values (lowest precedence) come from the crypto policy
+             * profile, resolved now. They replace the DEFAULT_* constants only
+             * where no setX method has been called.
+             */
+            final AlgorithmProfile profile = CryptoPolicy.get(this.profileName);
+            if (!this.algorithmSet) {
+                this.algorithm = profile.getAlgorithm();
+            }
+            if (!this.iterationsSet) {
+                this.keyObtentionIterations = profile.getIterations();
+            }
+            this.saltSizeBytes = profile.getSaltSizeBytes();
+            this.ivSizeBytes = profile.getIvSizeBytes();
             
             /*
              * If a PBEConfig object has been set, we need to 
@@ -692,18 +849,51 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
             }
             
             /*
+             * Crypto provider: setCryptoProvider() > CryptoProviderAwarePBEConfig
+             * > CryptoProviders.getDefault().
+             */
+            boolean customCryptoProvider = this.cryptoProviderSet;
+            if (!this.cryptoProviderSet) {
+                CryptoProvider configCryptoProvider = null;
+                if (this.config instanceof CryptoProviderAwarePBEConfig) {
+                    configCryptoProvider = 
+                        ((CryptoProviderAwarePBEConfig)this.config).getCryptoProvider();
+                }
+                if (configCryptoProvider != null) {
+                    this.cryptoProvider = configCryptoProvider;
+                    customCryptoProvider = true;
+                } else {
+                    this.cryptoProvider = CryptoProviders.getDefault();
+                }
+            }
+            
+            /*
              * If the encryptor was not set a salt generator in any way,
              * it is time to apply its default value.
              */
             if (this.saltGenerator == null) {
-                this.saltGenerator = new RandomSaltGenerator();
+                final RandomSaltGenerator defaultSaltGenerator = new RandomSaltGenerator();
+                if (customCryptoProvider) {
+                    defaultSaltGenerator.setCryptoProvider(this.cryptoProvider);
+                }
+                this.saltGenerator = defaultSaltGenerator;
             }
 
             /*
-             * Default value is a no-op IV generator to maintain backwards compatibility
+             * Default value comes from the profile: a no-op IV generator
+             * (ivGenerator=none, the built-in value for pbe.default, to maintain
+             * backwards compatibility) or a random IV generator (ivGenerator=random).
              */
             if (this.ivGenerator == null) {
-                this.ivGenerator = new NoIvGenerator();
+                if (AlgorithmProfile.IV_GENERATOR_RANDOM.equals(profile.getIvGenerator())) {
+                    final RandomIvGenerator defaultIvGenerator = new RandomIvGenerator();
+                    if (customCryptoProvider) {
+                        defaultIvGenerator.setCryptoProvider(this.cryptoProvider);
+                    }
+                    this.ivGenerator = defaultIvGenerator;
+                } else {
+                    this.ivGenerator = new NoIvGenerator();
+                }
             }
             
             try {
@@ -727,45 +917,19 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 cleanPassword(normalizedPassword);
                 
                 
-                if (this.provider != null) {
-                    
-                    final SecretKeyFactory factory =
-                        SecretKeyFactory.getInstance(
-                                this.algorithm, 
-                                this.provider);
-                    
-                    this.key = factory.generateSecret(pbeKeySpec);
-                    
-                    this.encryptCipher = 
-                        Cipher.getInstance(this.algorithm, this.provider);
-                    this.decryptCipher = 
-                        Cipher.getInstance(this.algorithm, this.provider);
-                    
-                } else if (this.providerName != null) {
-                    
-                    final SecretKeyFactory factory =
-                        SecretKeyFactory.getInstance(
-                                this.algorithm, 
-                                this.providerName);
-                    
-                    this.key = factory.generateSecret(pbeKeySpec);
-                    
-                    this.encryptCipher = 
-                        Cipher.getInstance(this.algorithm, this.providerName);
-                    this.decryptCipher = 
-                        Cipher.getInstance(this.algorithm, this.providerName);
-                    
-                } else {
-                    
-                    final SecretKeyFactory factory =
-                        SecretKeyFactory.getInstance(this.algorithm);
-                    
-                    this.key = factory.generateSecret(pbeKeySpec);
-                    
-                    this.encryptCipher = Cipher.getInstance(this.algorithm);
-                    this.decryptCipher = Cipher.getInstance(this.algorithm);
-                    
-                }
+                // Provider object > provider name > default, as before.
+                final ProviderRef providerRef = 
+                    ProviderRef.from(this.provider, this.providerName);
+                
+                final SecretKeyFactory factory =
+                    this.cryptoProvider.getSecretKeyFactory(this.algorithm, providerRef);
+                
+                this.key = factory.generateSecret(pbeKeySpec);
+                
+                this.encryptCipher = 
+                    this.cryptoProvider.getCipher(this.algorithm, providerRef);
+                this.decryptCipher = 
+                    this.cryptoProvider.getCipher(this.algorithm, providerRef);
 
             } catch (EncryptionInitializationException e) {
                 throw e;
@@ -798,8 +962,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                  * means a better performance at the encrypt/decrypt methods. 
                  */
                 
-                final PBEParameterSpec parameterSpec = 
-                    new PBEParameterSpec(this.fixedSaltInUse, this.keyObtentionIterations);
+                final AlgorithmParameterSpec parameterSpec = 
+                    this.cryptoProvider.createPBEParameterSpec(
+                            this.fixedSaltInUse, this.keyObtentionIterations, null);
 
                 try {
                     
@@ -957,7 +1122,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 /*
                  * Perform encryption using the Cipher
                  */
-                final PBEParameterSpec parameterSpec = buildPBEParameterSpec(salt, iv);
+                final AlgorithmParameterSpec parameterSpec = 
+                    this.cryptoProvider.createPBEParameterSpec(
+                            salt, this.keyObtentionIterations, iv);
     
                 synchronized (this.encryptCipher) {
                     this.encryptCipher.init(
@@ -1144,7 +1311,9 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
                 /*
                  * Perform decryption using the Cipher
                  */
-                final PBEParameterSpec parameterSpec = buildPBEParameterSpec(salt, iv);
+                final AlgorithmParameterSpec parameterSpec = 
+                    this.cryptoProvider.createPBEParameterSpec(
+                            salt, this.keyObtentionIterations, iv);
                      
                 synchronized (this.decryptCipher) {
                     this.decryptCipher.init(
@@ -1171,26 +1340,6 @@ public final class StandardPBEByteEncryptor implements PBEByteCleanablePasswordE
         
     }    
 
-
-    private PBEParameterSpec buildPBEParameterSpec(final byte[] salt, final byte[] iv) {
-
-        PBEParameterSpec parameterSpec;
-
-        try {
-            Class[] parameters = {byte[].class, int.class, AlgorithmParameterSpec.class};
-            Constructor<PBEParameterSpec> java8Constructor = PBEParameterSpec.class.getConstructor(parameters);
-
-            Object[] parameterValues = {salt, this.keyObtentionIterations, new IvParameterSpec(iv)};
-
-            parameterSpec = java8Constructor.newInstance(parameterValues);
-
-        } catch (Exception e) {
-            parameterSpec = new PBEParameterSpec(salt, this.keyObtentionIterations);
-        }
-
-        return parameterSpec;
-
-    }
 
     /*
      * Method used to provide an useful error message in the case that the
