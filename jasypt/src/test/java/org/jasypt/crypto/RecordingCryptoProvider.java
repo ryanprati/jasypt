@@ -85,14 +85,6 @@ public class RecordingCryptoProvider implements CryptoProvider {
             return this.algorithm;
         }
 
-        /**
-         * @return the provider reference as received (may be null), or null
-         *         for methods without provider reference.
-         */
-        public ProviderRef getProviderRef() {
-            return this.providerRef;
-        }
-
         public String toString() {
             return this.method + "(" + this.algorithm + ", " + this.providerRef + ")";
         }
@@ -161,11 +153,6 @@ public class RecordingCryptoProvider implements CryptoProvider {
      */
     public void clear() {
         this.calls.clear();
-    }
-
-
-    public CryptoProvider getDelegate() {
-        return this.delegate;
     }
 
 
