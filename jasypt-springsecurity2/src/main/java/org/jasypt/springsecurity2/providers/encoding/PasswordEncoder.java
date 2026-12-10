@@ -44,6 +44,21 @@ import org.jasypt.util.password.PasswordEncryptor;
  * created and internally used.
  * </p>
  * <p>
+ * The fallback <tt>BasicPasswordEncryptor</tt> follows the
+ * <tt>password.basic</tt> profile of <tt>org.jasypt.crypto.CryptoPolicy</tt>,
+ * whose built-in algorithm is <tt>MD5</tt> (1000 iterations, 8-byte salt).
+ * This is a <b>weak</b> algorithm, kept as the default only for compatibility
+ * with existing data. It can be rotated without code changes through the
+ * <tt>jasypt.crypto.password.basic.*</tt> policy keys (for example
+ * <tt>jasypt.crypto.password.basic.algorithm</tt>), set as system properties,
+ * environment variables (<tt>JASYPT_CRYPTO_PASSWORD_BASIC_*</tt>) or entries
+ * of a <tt>jasypt-crypto.properties</tt> file. Setting
+ * <tt>jasypt.crypto.password.basic.legacy</tt> to the previous algorithm keeps
+ * passwords digested before the rotation valid. The profile is read when the
+ * fallback encryptor is created on first use, and its cryptographic
+ * primitives are obtained through the <tt>org.jasypt.crypto.CryptoProvider</tt>.
+ * </p>
+ * <p>
  * Important: <b>This implementation ignores any salt provided through
  * the interface methods</b>, as the internal Jasypt 
  * <tt>PasswordEncryptor</tt> or <tt>StringDigester</tt> objects normally use a 

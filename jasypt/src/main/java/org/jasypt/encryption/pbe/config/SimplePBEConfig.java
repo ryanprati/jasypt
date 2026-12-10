@@ -21,6 +21,8 @@ package org.jasypt.encryption.pbe.config;
 
 import java.security.Provider;
 
+import org.jasypt.crypto.CryptoProvider;
+import org.jasypt.crypto.CryptoProviders;
 import org.jasypt.exceptions.EncryptionInitializationException;
 import org.jasypt.exceptions.PasswordAlreadyCleanedException;
 import org.jasypt.iv.IvGenerator;
@@ -59,13 +61,20 @@ import org.jasypt.salt.SaltGenerator;
  * Setting and getting the password as a char[] is also allowed via the 
  * {@link #getPasswordCharArray()} and {@link #setPasswordCharArray(char[])} methods.
  * </p>
+ * <p>
+ * Since 1.9.4, this class implements {@link CryptoProviderAwarePBEConfig}:
+ * a {@link CryptoProvider} can be set with
+ * {@link #setCryptoProvider(CryptoProvider)} (default: <tt>null</tt>, which
+ * means "not set").
+ * </p>
  * 
  * @since 1.0
  * 
  * @author Daniel Fern&aacute;ndez
  * 
  */
-public class SimplePBEConfig implements PBEConfig, PBECleanablePasswordConfig {
+public class SimplePBEConfig 
+        implements CryptoProviderAwarePBEConfig, PBECleanablePasswordConfig {
     
     private String algorithm = null;
     private char[] password = null;
@@ -75,6 +84,7 @@ public class SimplePBEConfig implements PBEConfig, PBECleanablePasswordConfig {
     private String providerName = null;
     private Provider provider = null;
     private Integer poolSize = null;
+    private CryptoProvider cryptoProvider = null;
 
     private boolean passwordCleaned = false;
     
@@ -464,6 +474,35 @@ public class SimplePBEConfig implements PBEConfig, PBECleanablePasswordConfig {
     }
 
     
+
+    /**
+     * <p>
+     * Sets the {@link CryptoProvider} to be used by the encryptor for
+     * obtaining its cryptographic primitives (<tt>Cipher</tt>,
+     * <tt>SecretKeyFactory</tt> and PBE parameter specs).
+     * </p>
+     * <p>
+     * A provider set explicitly on the encryptor (with its own
+     * <tt>setCryptoProvider</tt> method) wins over this one. If not set
+     * (or set to <tt>null</tt>), the encryptor uses
+     * {@link CryptoProviders#getDefault()}.
+     * </p>
+     * <p>
+     * If not set, null will be returned.
+     * </p>
+     * <p>
+     * Determines the result of: {@link #getCryptoProvider()}
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @param cryptoProvider the crypto provider to be used, or <tt>null</tt>
+     *        for none.
+     */
+    public void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.cryptoProvider = cryptoProvider;
+    }
+
     
     
     
@@ -513,6 +552,21 @@ public class SimplePBEConfig implements PBEConfig, PBECleanablePasswordConfig {
 
     public Integer getPoolSize() {
         return this.poolSize;
+    }
+
+    /**
+     * <p>
+     * Returns the {@link CryptoProvider} set with
+     * {@link #setCryptoProvider(CryptoProvider)}, or <tt>null</tt> if
+     * none was set.
+     * </p>
+     *
+     * @since 1.9.4
+     *
+     * @return the crypto provider, or <tt>null</tt> if not set.
+     */
+    public CryptoProvider getCryptoProvider() {
+        return this.cryptoProvider;
     }
 
 

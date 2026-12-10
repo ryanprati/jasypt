@@ -22,6 +22,8 @@ package org.jasypt.spring31.xml.encryption;
 import java.beans.Statement;
 import java.security.Provider;
 
+import org.jasypt.crypto.CryptoPolicy;
+import org.jasypt.crypto.CryptoProvider;
 import org.jasypt.encryption.pbe.PBEBigDecimalEncryptor;
 import org.jasypt.encryption.pbe.PBEBigIntegerEncryptor;
 import org.jasypt.encryption.pbe.PBEByteEncryptor;
@@ -44,6 +46,31 @@ import org.springframework.beans.factory.InitializingBean;
  * <p>
  *   Factory bean for creating encryptor objects from the <tt>encryption</tt> namespace
  *   elements. <strong>Do not use directly</strong>.
+ * </p>
+ * <p>
+ *   Since 1.9.4, the <tt>profile</tt> attribute (property <tt>profile</tt>) selects
+ *   the {@link CryptoPolicy} profile that supplies the default settings of the
+ *   created encryptor (only <tt>pbe.*</tt> profiles, for example <tt>pbe.strong</tt>).
+ *   The profile is applied with the encryptor's own <tt>setProfile</tt> method, so it
+ *   only supplies defaults: explicitly set attributes (<tt>algorithm</tt>, <tt>key-obtention-iterations</tt>,
+ *   <tt>salt-generator-bean</tt>, <tt>iv-generator-bean</tt>...)
+ *   and the <tt>config-bean</tt> always take precedence over it, and the profile
+ *   values can be overridden externally (system properties, environment variables,
+ *   <tt>jasypt-crypto.properties</tt>). The profile name is validated and resolved
+ *   through {@link CryptoPolicy} when the object is created, so an unknown name, a
+ *   profile of the wrong kind or an invalid configured profile value makes the bean
+ *   creation fail with an <tt>IllegalArgumentException</tt> (or an
+ *   <tt>EncryptionInitializationException</tt> for invalid configured values).
+ * </p>
+ * <p>
+ *   Since 1.9.4, the <tt>crypto-provider</tt> attribute (property
+ *   <tt>cryptoProvider</tt>) references a {@link CryptoProvider} bean that the
+ *   created encryptor uses for all its cryptographic primitives, with precedence over
+ *   the <tt>CryptoProvider</tt> of the <tt>config-bean</tt> and over the global default
+ *   provider.
+ * </p>
+ * <p>
+ *   When neither is specified, the created object behaves exactly as before.
  * </p>
  * 
  * 
@@ -95,6 +122,12 @@ public final class EncryptorFactoryBean
     
     private boolean stringOutputTypeSet = false;
     private String stringOutputType = null;
+
+    private boolean profileSet = false;
+    private String profile = null;
+
+    private boolean cryptoProviderSet = false;
+    private CryptoProvider cryptoProvider = null;
 
     
     
@@ -174,6 +207,31 @@ public final class EncryptorFactoryBean
         this.stringOutputTypeSet = true;
     }
 
+
+    /**
+     * Sets the name of the {@link CryptoPolicy} profile (<tt>pbe.*</tt>) that
+     * supplies the default settings of the created encryptor.
+     *
+     * @param profile the profile name.
+     * @since 1.9.4
+     */
+    public void setProfile(final String profile) {
+        this.profile = profile;
+        this.profileSet = true;
+    }
+
+
+    /**
+     * Sets the {@link CryptoProvider} to be used by the created encryptor.
+     *
+     * @param cryptoProvider the crypto provider.
+     * @since 1.9.4
+     */
+    public void setCryptoProvider(final CryptoProvider cryptoProvider) {
+        this.cryptoProvider = cryptoProvider;
+        this.cryptoProviderSet = true;
+    }
+
     
     public final void afterPropertiesSet() throws Exception {
         if (this.singleton) {
@@ -234,6 +292,23 @@ public final class EncryptorFactoryBean
             
         }
         
+        if (this.profileSet && this.profile != null) {
+            CryptoPolicyProfiles.validatePBEProfile(this.profile);
+            final Statement st = 
+                    new Statement(
+                            encryptor, 
+                            "setProfile", 
+                            new Object[] { this.profile });
+            st.execute();
+        }
+        if (this.cryptoProviderSet && this.cryptoProvider != null) {
+            final Statement st = 
+                    new Statement(
+                            encryptor, 
+                            "setCryptoProvider", 
+                            new Object[] { this.cryptoProvider });
+            st.execute();
+        }
         if (this.algorithmSet) {
             final Statement st = 
                     new Statement(

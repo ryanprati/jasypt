@@ -141,6 +141,64 @@
         </configuration>
       </plugin>
       
+      <!--
+        Surefire, pinned to the version Maven 3.9.11 binds by default (so the
+        default test run does not change).
+        - default-test: unchanged (default includes **/Test*.java,
+          **/*Test.java, **/*Tests.java, **/*TestCase.java). The forked
+          discovery tests are named *ForkedIT and therefore never run there.
+        - crypto-provider-sysprop-discovery / crypto-provider-serviceloader-discovery:
+          end-to-end CryptoProviders discovery of a Bouncy Castle-backed
+          provider, each in its own fresh JVM (forkCount 1, reuseForks false),
+          without CryptoProviders.setDefault. The services file lives in
+          src/test/serviceloader (NOT src/test/resources), so it is only on
+          the classpath of the ServiceLoader execution, never on the default
+          test classpath (guarded by CryptoProvidersTest). The tests fail if
+          run without their execution's configuration.
+        -DskipTests / -Dmaven.test.skip skip every execution.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+        <executions>
+          <execution>
+            <id>crypto-provider-sysprop-discovery</id>
+            <phase>test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <forkCount>1</forkCount>
+              <reuseForks>false</reuseForks>
+              <includes>
+                <include>**/SyspropProviderDiscoveryForkedIT.java</include>
+              </includes>
+              <systemPropertyVariables>
+                <jasypt.crypto.provider>org.jasypt.crypto.SyspropBouncyCastleCryptoProvider</jasypt.crypto.provider>
+              </systemPropertyVariables>
+            </configuration>
+          </execution>
+          <execution>
+            <id>crypto-provider-serviceloader-discovery</id>
+            <phase>test</phase>
+            <goals>
+              <goal>test</goal>
+            </goals>
+            <configuration>
+              <forkCount>1</forkCount>
+              <reuseForks>false</reuseForks>
+              <includes>
+                <include>**/ServiceLoaderProviderDiscoveryForkedIT.java</include>
+              </includes>
+              <additionalClasspathElements>
+                <additionalClasspathElement>${project.basedir}/src/test/serviceloader</additionalClasspathElement>
+              </additionalClasspathElements>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
@@ -156,6 +214,21 @@
             <phase>package</phase>
             <goals>
               <goal>jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      
+      <!-- Attach the test classes as jasypt:tests so the Spring namespace  -->
+      <!-- modules can reuse the single test-scope RecordingCryptoProvider.   -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.1</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>test-jar</goal>
             </goals>
           </execution>
         </executions>
@@ -206,6 +279,71 @@
             <goals>
               <goal>single</goal>
             </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!--
+        Build-time guard against bypassing the org.jasypt.crypto.CryptoProvider
+        SPI: production classes must not call the JCA lookups listed in
+        src/build/crypto-signatures.txt. The ONLY exemption is the
+        org.jasypt.crypto package itself. The exclude is an Ant-style
+        (plexus DirectoryScanner) pattern where '*' does not cross '/', so
+        "org/jasypt/crypto/*.class" covers the package's classes (including
+        nested classes) but NOT any subpackage. Do not widen it: migrate a
+        violating call site through CryptoProviders instead.
+        Only main classes are checked (goal "check", not "testCheck").
+      -->
+      <plugin>
+        <groupId>de.thetaphi</groupId>
+        <artifactId>forbiddenapis</artifactId>
+        <version>3.8</version>
+        <configuration>
+          <failOnUnsupportedJava>false</failOnUnsupportedJava>
+          <signaturesFiles>
+            <signaturesFile>${project.basedir}/src/build/crypto-signatures.txt</signaturesFile>
+          </signaturesFiles>
+          <excludes>
+            <exclude>org/jasypt/crypto/*.class</exclude>
+          </excludes>
+        </configuration>
+        <executions>
+          <execution>
+            <id>check-crypto-provider-bypass</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!--
+        Publish the forbiddenapis signatures file with the core build
+        (org.jasypt:jasypt:${project.version}:crypto-signatures@txt) so that
+        the integration modules can consume it through forbiddenapis
+        "signaturesArtifacts", also when built outside this repository layout.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <id>attach-crypto-signatures</id>
+            <phase>package</phase>
+            <goals>
+              <goal>attach-artifact</goal>
+            </goals>
+            <configuration>
+              <artifacts>
+                <artifact>
+                  <file>${project.basedir}/src/build/crypto-signatures.txt</file>
+                  <type>txt</type>
+                  <classifier>crypto-signatures</classifier>
+                </artifact>
+              </artifacts>
+            </configuration>
           </execution>
         </executions>
       </plugin>

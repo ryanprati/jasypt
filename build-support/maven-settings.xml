@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Build-support Maven settings for local/CI builds with Maven 3.9.x.
+
+  Maven 3.8.1+ blocks plain-HTTP repositories (maven-default-http-blocker).
+  Several integration-module POMs still declare legacy HTTP repositories.
+  Instead of editing those POMs, this settings file maps each legacy HTTP
+  repository id to an HTTPS equivalent. Exact-id mirrors take precedence
+  over the external:http:* blocker.
+
+  Usage:  mvn -s build-support/maven-settings.xml ...
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+  <mirrors>
+    <!-- jasypt-hibernate3/4/5: http://repository.jboss.org/nexus/content/groups/public-jboss/ -->
+    <mirror>
+      <id>jboss-nexus-repository-https</id>
+      <name>JBoss Nexus (HTTPS)</name>
+      <url>https://repository.jboss.org/nexus/content/groups/public-jboss/</url>
+      <mirrorOf>jboss-nexus-repository</mirrorOf>
+    </mirror>
+    <!-- jasypt-spring3/31/4: http://maven.springframework.org/milestone -->
+    <mirror>
+      <id>spring-milestone-https</id>
+      <name>Spring milestones (HTTPS)</name>
+      <url>https://repo.spring.io/milestone</url>
+      <mirrorOf>org.springframework.maven.milestone</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

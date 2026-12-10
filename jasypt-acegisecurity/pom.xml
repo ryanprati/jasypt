@@ -197,6 +197,40 @@
       </plugin>
 
 
+      <!--
+        Build-time guard against bypassing the org.jasypt.crypto.CryptoProvider
+        SPI. The signatures are the core's src/build/crypto-signatures.txt,
+        consumed as the artifact attached by the core build
+        (org.jasypt:jasypt:${project.version}:crypto-signatures@txt).
+        No exemptions in this module. Only main classes are checked.
+      -->
+      <plugin>
+        <groupId>de.thetaphi</groupId>
+        <artifactId>forbiddenapis</artifactId>
+        <version>3.8</version>
+        <configuration>
+          <failOnUnsupportedJava>false</failOnUnsupportedJava>
+          <signaturesArtifacts>
+            <signaturesArtifact>
+              <groupId>org.jasypt</groupId>
+              <artifactId>jasypt</artifactId>
+              <version>${project.version}</version>
+              <classifier>crypto-signatures</classifier>
+              <type>txt</type>
+            </signaturesArtifact>
+          </signaturesArtifacts>
+        </configuration>
+        <executions>
+          <execution>
+            <id>check-crypto-provider-bypass</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
     </plugins>
     
   </build>
@@ -206,7 +240,7 @@
     <dependency>
       <groupId>org.jasypt</groupId>
       <artifactId>jasypt</artifactId>
-      <version>1.9.3</version>
+      <version>${project.version}</version>
       <scope>compile</scope>
     </dependency>
 
@@ -214,6 +248,24 @@
       <groupId>org.acegisecurity</groupId>
       <artifactId>acegi-security</artifactId>
       <version>1.0.0</version>
+      <scope>provided</scope>
+      <optional>true</optional>
+      <exclusions>
+        <!-- Pulled in via spring-dao 2.0-m2; this jar was never published
+             to Maven Central (Sun licensing). Replaced below. -->
+        <exclusion>
+          <groupId>javax.transaction</groupId>
+          <artifactId>jta</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <!-- API-identical Apache Geronimo JTA 1.0.1B spec jar, in place of
+         javax.transaction:jta:1.0.1B. Compile/test classpath only. -->
+    <dependency>
+      <groupId>org.apache.geronimo.specs</groupId>
+      <artifactId>geronimo-jta_1.0.1B_spec</artifactId>
+      <version>1.0.1</version>
       <scope>provided</scope>
       <optional>true</optional>
     </dependency>
